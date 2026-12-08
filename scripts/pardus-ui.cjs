@@ -25,7 +25,7 @@ let running;
 async function start(){
  const port=await freePort(), profile=p.join(tmp,'profile'), data=p.join(profile,'okul-verileri');
  const log=fs.openSync(p.join(tmp,'electron.log'),'a');
- const child=spawn(p.join(app,'varyok-desktop'),['--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--remote-debugging-address=127.0.0.1','--remote-debugging-port='+port,'--lang=tr'],{env:{...process.env,DERSTEYIM_TEST_PROFILE_DIR:profile,DERSTEYIM_DOCUMENTS_DIR:p.join(tmp,'Belgeler'),DERSTEYIM_DESKTOP_DIR:p.join(tmp,'Masaustu')},stdio:['ignore',log,log]});
+ const child=spawn(p.join(app,'varyok-desktop'),['--no-sandbox',...(process.env.CI_OZONE?['--ozone-platform='+process.env.CI_OZONE]:['--disable-gpu']),'--disable-dev-shm-usage','--remote-debugging-address=127.0.0.1','--remote-debugging-port='+port,'--lang=tr'],{env:{...process.env,DERSTEYIM_TEST_PROFILE_DIR:profile,DERSTEYIM_DOCUMENTS_DIR:p.join(tmp,'Belgeler'),DERSTEYIM_DESKTOP_DIR:p.join(tmp,'Masaustu')},stdio:['ignore',log,log]});
  fs.closeSync(log);child.on('error',e=>console.error(e.message));
  const x={child,data};running=x;
  const ctrl=await until(()=>JSON.parse(fs.readFileSync(p.join(data,'server-control.json'),'utf-8')),'yerel VarYok servisi');
@@ -53,7 +53,8 @@ async function screenshot(x,name){
  A.ok(bytes.length>22000);fs.writeFileSync(p.join(out,name+'.png'),bytes);
 }
 async function signIn(x){
- await see(x,'Giriş Yap');
+ await until(()=>x.ui.evaluate(()=>/Giriş Yap|Yoklama Al/.test(document.body.innerText)),'giriş veya mevcut oturum');
+ if(await x.ui.evaluate(()=>document.body.innerText.includes('Yoklama Al'))) return;
  await x.ui.evaluate((u,p)=>{for(const [query,value] of [['input[autocomplete=username]',u],['input[type=password]',p]]){const i=document.querySelector(query);Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,value);i.dispatchEvent(new Event('input',{bubbles:true}));}},username,password);
  await click(x,'Giriş Yap');await see(x,'Yoklama Al');
 }
