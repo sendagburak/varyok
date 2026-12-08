@@ -1,4 +1,9 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const os=require('node:os');const path=require('node:path');
+test('Windows ve Pardus paketleri kendi çalışma ortamını kullanır',()=>{
+ const {bundledNodePath}=require('../desktop/backend-process.cjs');
+ assert.equal(bundledNodePath('/opt/varyok','linux'),path.join('/opt/varyok','bin','node'));
+ assert.equal(bundledNodePath('/opt/varyok','win32'),path.join('/opt/varyok','bin','node.exe'));
+});
 test('desktop backend starts on loopback, answers, and shuts down without opening a browser',async()=>{
  const {startBackend}=require('../desktop/backend-process.cjs');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'dersteyim-window-'));
  let service;
