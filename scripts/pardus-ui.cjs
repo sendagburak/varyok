@@ -48,7 +48,15 @@ async function click(x,text){
  A.equal(await x.ui.evaluate(text=>{const b=[...document.querySelectorAll('button')].find(e=>e.textContent.trim()===text&&!e.disabled);if(!b)return false;b.click();return true;},text),true,text);
 }
 async function screenshot(x,name){
- console.log('Görüntü al: '+name); await x.ui.send('Page.bringToFront'); await x.ui.evaluate(()=>{window.scrollTo(0,0);return true;}); await wait(350);
+ if(process.env.CI_OZONE==='wayland'){
+  console.log('Wayland ekranı: '+name);
+  await x.ui.evaluate(()=>{window.scrollTo(0,0);return true;});
+  await wait(600);
+  try{const xwd=execFileSync('xwd',['-root','-silent'],{env:{...process.env,DISPLAY:process.env.CI_PARENT_DISPLAY},timeout:4000,maxBuffer:16*1024*1024});execFileSync('convert',['xwd:-',p.join(out,name+'.png')],{input:xwd,timeout:5000});}
+  catch(e){console.error('Dış X ekranından görsel alınamadı: '+e.message);}
+  return;
+ }
+ await x.ui.evaluate(async()=>{window.scrollTo(0,0);await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return true;});
  const {data}=await x.ui.send('Page.captureScreenshot',{format:'png',fromSurface:true});const bytes=Buffer.from(data,'base64');
  A.ok(bytes.length>22000);fs.writeFileSync(p.join(out,name+'.png'),bytes);
 }

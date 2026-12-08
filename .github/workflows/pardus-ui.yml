@@ -34,7 +34,7 @@ jobs:
             apt-get -o Acquire::Retries=2 update
             apt-get -o Acquire::Retries=2 install -y --no-install-recommends xvfb xauth dbus-x11 libgbm1 libasound2 fonts-dejavu-core openssl /work/input/*.deb
             if [ "$OTURUM" != xvfb ]; then
-              apt-get -o Acquire::Retries=2 install -y --no-install-recommends gnome-shell gnome-session-bin xwayland x11-utils wayland-utils desktop-file-utils locales at-spi2-core
+              apt-get -o Acquire::Retries=2 install -y --no-install-recommends gnome-shell gnome-session-bin xwayland x11-utils wayland-utils desktop-file-utils locales at-spi2-core x11-apps imagemagick
               localedef -i tr_TR -f UTF-8 tr_TR.UTF-8
               mkdir -p /run/dbus
               if [ -d /run/systemd/seats ]; then rmdir /run/systemd/seats; fi
