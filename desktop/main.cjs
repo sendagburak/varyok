@@ -20,11 +20,13 @@ else {
   session.defaultSession.webRequest.onBeforeRequest((details,callback)=>{
    const allowed=details.url.startsWith(origin+'/')||details.url.startsWith('blob:')||details.url.startsWith('data:');callback({cancel:!allowed});
   });
-  mainWindow=new BrowserWindow({width:1280,height:820,minWidth:800,minHeight:600,show:false,autoHideMenuBar:true,title:'VarYok',backgroundColor:'#f8fafc',icon:path.join(root,'assets',process.platform==='win32'?'varyok.ico':'varyok-square.png'),webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,devTools:!app.isPackaged}});
+  mainWindow=new BrowserWindow({width:1280,height:820,minWidth:800,minHeight:600,show:process.platform==='linux',autoHideMenuBar:true,title:'VarYok',backgroundColor:'#f8fafc',icon:path.join(root,'assets',process.platform==='win32'?'varyok.ico':'varyok-square.png'),webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,devTools:!app.isPackaged}});
   installCloseConfirmation(mainWindow,dialog);
   mainWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   mainWindow.webContents.on('will-navigate',(event,url)=>{if(!url.startsWith(origin+'/'))event.preventDefault();});
-  mainWindow.once('ready-to-show',()=>mainWindow.show());
+  // Native Wayland can wait for the window to map before producing the first frame.
+  // Linux maps immediately with a matching background; Windows keeps the first-paint behavior.
+  if(process.platform!=='linux')mainWindow.once('ready-to-show',()=>mainWindow.show());
   mainWindow.on('closed',()=>{mainWindow=null;});
   await mainWindow.loadURL(origin+'/');
  }).catch(error=>{dialog.showErrorBox('VarYok açılamadı',`${error.message}\n\nUygulama verilerindeki dersteyim.log dosyasını kontrol edin.`);app.quit();});

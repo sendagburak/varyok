@@ -2,7 +2,7 @@ name: Pardus ETAP 23 deneme paketi
 on:
   workflow_dispatch:
   push:
-    branches: [gelistirme/etap23-okul-agi]
+    branches: [gelistirme/etap23-okul-agi, gelistirme/etap23-wayland]
 permissions:
   contents: read
 jobs:
@@ -21,9 +21,59 @@ jobs:
         run: install -Dm755 "$(command -v node)" bin/node
       - run: npm ci --prefix desktop --no-audit --no-fund
       - run: npm --prefix desktop run dist:etap
-      - run: node scripts/linux-package-smoke.cjs dist_installer/*.deb
+      - run: |
+          node scripts/linux-package-smoke.cjs dist_installer/*.deb
+          dpkg-deb -f dist_installer/*.deb Version | grep -Fx '1.3.3-2'
       - uses: actions/upload-artifact@v4
         with:
           name: VarYok-ETAP23-amd64
           path: dist_installer/*.deb
+          if-no-files-found: error
+
+  gnome:
+    name: Pardus 23 GNOME ${{ matrix.oturum }}
+    needs: linux
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        oturum: [gnome-x11, gnome-wayland]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: VarYok-ETAP23-amd64
+          path: input
+      - name: Kurulu uygulamanın gerçek masaüstü görünümü ve Excel testi
+        run: |
+          mkdir -p kanit
+          docker pull pardus/yirmiuc@sha256:9bbe80637aea11b0698244324ee15ee9835c727922ae97bd8c2ef8a3cbcf8796
+          docker run --rm --shm-size=1g -e OTURUM=${{ matrix.oturum }} -v "$PWD:/work" pardus/yirmiuc@sha256:9bbe80637aea11b0698244324ee15ee9835c727922ae97bd8c2ef8a3cbcf8796 bash -eu -o pipefail -c '
+            cd /work
+            export DEBIAN_FRONTEND=noninteractive TZ=Europe/Istanbul
+            apt-get -o Acquire::Retries=2 update
+            apt-get -o Acquire::Retries=2 install -y --no-install-recommends xvfb xauth dbus-x11 fonts-dejavu-core openssl /work/input/*.deb gnome-shell gnome-session-bin xwayland x11-utils wayland-utils desktop-file-utils locales at-spi2-core x11-apps imagemagick xdotool tesseract-ocr tesseract-ocr-tur
+            localedef -i tr_TR -f UTF-8 tr_TR.UTF-8
+            mkdir -p /run/dbus
+            if [ -d /run/systemd/seats ]; then rmdir /run/systemd/seats; fi
+            dbus-daemon --system --fork
+            gnome-shell --version | tee /work/kanit/gnome-surumu.txt
+            desktop-file-validate /usr/share/applications/varyok-desktop.desktop
+            grep -Eq "^ID=pardus$" /etc/os-release
+            cat /etc/os-release > /work/kanit/pardus-surumu.txt
+            dpkg-query -W varyok-desktop | tee /work/kanit/kurulan-paket.txt
+            sha256sum /work/input/*.deb > /work/kanit/paket-ozeti.txt
+            appdir="$(dirname "$(find /opt -name app.asar -print -quit)")/.."
+            useradd -m -s /bin/bash test-ui
+            chown test-ui /work/kanit
+            runuser -u test-ui -- xvfb-run -a -s "-screen 0 1600x1100x24 +extension GLX" dbus-run-session -- bash /work/scripts/pardus-desktop-session.sh "$OTURUM" "$appdir" /work/kanit | tee /work/kanit/test-sonucu.txt
+          '
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: VarYok-Pardus23-${{ matrix.oturum }}
+          path: kanit
           if-no-files-found: error

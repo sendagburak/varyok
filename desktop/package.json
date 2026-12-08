@@ -32,7 +32,7 @@
     ],
     "win": {"icon": "../assets/varyok.ico", "target": ["nsis", "portable"], "extraResources": [{"from": "../bin/node.exe", "to": "dersteyim/bin/node.exe"}]},
     "linux": {"icon": "../assets/varyok-square.png", "target": [{"target": "deb", "arch": ["x64"]}], "category": "Education", "extraResources": [{"from": "../bin/node", "to": "dersteyim/bin/node"}]},
-    "deb": {"artifactName": "VarYok-ETAP23-${version}-${arch}.${ext}"},
+    "deb": {"artifactName": "VarYok-ETAP23-Wayland-${version}-${arch}.${ext}", "fpm": ["--iteration", "2"], "depends": ["libgtk-3-0", "libnotify4", "libnss3", "libxss1", "libxtst6", "xdg-utils", "libatspi2.0-0", "libuuid1", "libsecret-1-0", "libgbm1", "libasound2"]},
     "nsis": {"oneClick": false, "allowToChangeInstallationDirectory": true, "perMachine": false, "deleteAppDataOnUninstall": false, "include": "installer.nsh", "artifactName": "VarYok-Kurulum-${version}-${arch}.${ext}"},
     "portable": {"artifactName": "VarYok-Tasinabilir-${version}-${arch}.${ext}"}
   }

@@ -21,3 +21,30 @@ test('desktop package contains the public key needed to read existing signed sch
  const config=require('../desktop/package.json');const resource=config.build.extraResources.find(entry=>entry.to==='dersteyim/resources');assert.ok(resource,'Windows package must include legacy public verification key');
  const packageRoot=fs.mkdtempSync(path.join(os.tmpdir(),'dersteyim-layout-'));try{const from=path.resolve(__dirname,'../desktop',resource.from);fs.cpSync(from,path.join(packageRoot,'resources'),{recursive:true});const key=require('../backend/activationProtocol').issuerPublic(packageRoot);assert.equal(require('node:crypto').createPublicKey(key).asymmetricKeyType,'ed25519');}finally{fs.rmSync(packageRoot,{recursive:true,force:true});}
 });
+
+test('Linux maps its window without a first-paint event; Windows continues to wait for it', async()=>{
+ const vm=require('node:vm'),{EventEmitter}=require('node:events');
+ const source=fs.readFileSync(path.resolve(__dirname,'../desktop/main.cjs'),'utf8');
+ for(const platform of ['linux','win32']){
+  const app=new EventEmitter();
+  Object.assign(app,{setName(){},requestSingleInstanceLock:()=>true,whenReady:()=>Promise.resolve(),getPath:()=>'/demo',isPackaged:true});
+  let window;
+  class FakeWindow extends EventEmitter{
+   constructor(o){super();window=this;this.visible=o.show;this.webContents=new EventEmitter();this.webContents.setWindowOpenHandler=()=>{};}
+   show(){this.visible=true;}
+   async loadURL(){this.navigated=true;}
+  }
+  let err;
+  const mocked={
+   electron:{app,BrowserWindow:FakeWindow,dialog:{showErrorBox:(_t,msg)=>{err=msg;}},session:{defaultSession:{setPermissionRequestHandler(){},webRequest:{onBeforeRequest(){}}}}},
+   './backend-process.cjs':{bundledNodePath:()=>'/demo/node',startBackend:async()=>({url:'http://127.0.0.1:5050'})},
+   './data-path.cjs':{schoolDataPath:()=>'/demo/data'},'./close-confirmation.cjs':{installCloseConfirmation(){}}
+  };
+  vm.runInNewContext(source,{require:m=>mocked[m]||require(m), process:{platform,resourcesPath:'/demo',env:{}},__dirname:'/demo'});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(err,undefined);
+  assert.equal(window.navigated,true);
+  assert.equal(window.visible,platform==='linux');
+  window.emit('ready-to-show');assert.equal(window.visible,true);
+ }
+});

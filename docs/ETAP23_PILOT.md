@@ -34,3 +34,7 @@ Yapılandırmanın geçerli olması için yerel okul kurulumu tamamlanmalıdır.
 5. Pilot geri alınacaksa önce cihazlarda aktarılmamış kayıtları kontrol edin ve yerel yedek alın; uygulama kapalıyken ağ ayarını kaldırıp yeniden başlatın. Yerel yoklama silinmez.
 
 Derleme: ETAP için `Pardus ETAP 23 deneme paketi` GitHub Actions işi geliştirme dalını kullanır. Durum denetimi: `npm run verify`. Paket içi Node, SQLite, yerel açılış ve kapanış: `node scripts/linux-package-smoke.cjs <paket.deb>`. Sentetik ağ denemesi: `node --test tests/school-lan.test.js` (önce istemciyi derleyin; OpenSSL gerekir).
+
+### GNOME ve Wayland
+
+Linux penceresi yerel servis açıldıktan sonra görünür; Wayland’da pencereyi görünür yapmayı ilk çizim olayına bağlamaz. Ayrı GNOME paketi yoktur. Aynı amd64 DEB X11 ve Wayland oturumları için denenir. `1.3.3-2` Debian paket revizyonu önceki `1.3.3` paketinin üzerine kurulabilir; uygulama profili değişmez. Sorun yaşayan bir masaüstünde yetkili kullanıcı normal GNOME X11 oturumunu pilot için seçebilir. Parola, okul ağı yapılandırması ve okul verisi test çıktılarıyla paylaşılmaz.
