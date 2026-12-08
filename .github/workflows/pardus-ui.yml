@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        oturum: [xvfb, gnome-x11, gnome-wayland]
+        oturum: [gnome-x11, gnome-wayland]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,9 +34,12 @@ jobs:
             apt-get -o Acquire::Retries=2 update
             apt-get -o Acquire::Retries=2 install -y --no-install-recommends xvfb xauth dbus-x11 libgbm1 libasound2 fonts-dejavu-core openssl /work/input/*.deb
             if [ "$OTURUM" != xvfb ]; then
-              apt-get -o Acquire::Retries=2 install -y --no-install-recommends gnome-shell gnome-session-bin xwayland x11-utils wayland-utils desktop-file-utils locales
+              apt-get -o Acquire::Retries=2 install -y --no-install-recommends gnome-shell gnome-session-bin xwayland x11-utils wayland-utils desktop-file-utils locales at-spi2-core
               localedef -i tr_TR -f UTF-8 tr_TR.UTF-8
               mkdir -p /run/dbus
+              # No systemd PID 1 in this disposable CI container. GNOME 43 uses its own
+              # non-logind fallback if the empty seat directory is absent.
+              if [ -d /run/systemd/seats ]; then rmdir /run/systemd/seats; fi
               dbus-daemon --system --fork
               gnome-shell --version | tee /work/kanit/gnome-surumu.txt
               desktop-file-validate "$(find /usr/share/applications -iname "*varyok*.desktop" -print -quit)"

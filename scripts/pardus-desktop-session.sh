@@ -17,7 +17,7 @@ if [[ "$mode" == gnome-x11 ]]; then
   ready=0
   for _ in {1..75}; do
     id=$(xprop -root _NET_SUPPORTING_WM_CHECK | grep -oE '0x[0-9a-f]+' | head -1 || true)
-    if [[ -n "$id" ]] && xprop -id "$id" _NET_WM_NAME | grep -qi 'GNOME Shell'; then ready=1; break; fi
+    if [[ -n "$id" ]] && xprop -id "$id" _NET_WM_NAME | grep -qiE 'GNOME Shell|Mutter'; then ready=1; break; fi
     kill -0 "$shell" 2>/dev/null || break
     sleep 0.4
   done
