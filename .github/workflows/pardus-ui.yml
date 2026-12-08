@@ -1,0 +1,43 @@
+name: Pardus 23 gerçek uygulama ekranı
+on:
+  push:
+    branches: [test/pardus-ui-kanit]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  pardus23:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48116520372
+          name: VarYok-ETAP23-amd64
+          github-token: ${{ github.token }}
+          path: input
+      - name: Kur ve Pardus 23 üzerinde gerçek Electron penceresini dene
+        run: |
+          mkdir -p kanit
+          docker pull pardus/yirmiuc:latest
+          docker image inspect pardus/yirmiuc:latest --format '{{json .RepoDigests}}' > kanit/pardus-imaj-ozeti.txt
+          docker run --rm --shm-size=1g -v "$PWD:/work" pardus/yirmiuc:latest bash -eu -o pipefail -c '
+            cd /work
+            export DEBIAN_FRONTEND=noninteractive TZ=Europe/Istanbul
+            apt-get -o Acquire::Retries=2 update
+            apt-get -o Acquire::Retries=2 install -y --no-install-recommends xvfb xauth dbus-x11 libgbm1 libasound2 fonts-dejavu-core openssl /work/input/*.deb
+            cat /etc/os-release | tee /work/kanit/pardus-surumu.txt
+            grep -Eq "^ID=pardus$" /etc/os-release
+            dpkg-query -W varyok-desktop | tee /work/kanit/kurulan-paket.txt
+            sha256sum /work/input/*.deb > /work/kanit/paket-ozeti.txt
+            appdir="$(dirname "$(find /opt -name app.asar -print -quit)")/.."
+            useradd -m -s /bin/bash test-ui
+            chown test-ui /work/kanit
+            runuser -u test-ui -- xvfb-run -a -s "-screen 0 1600x1100x24" "$appdir/resources/dersteyim/bin/node" /work/scripts/pardus-ui.cjs "$appdir" /work/kanit | tee /work/kanit/test-sonucu.txt
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VarYok-Pardus23-gercek-ekranlar
+          path: kanit
+          if-no-files-found: error
