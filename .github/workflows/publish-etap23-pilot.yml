@@ -1,0 +1,82 @@
+name: ETAP 23 Pilot ön sürümünü yayımla
+on:
+  push:
+    branches: [yayin/etap23-pilot]
+    paths: ['.github/workflows/publish-etap23-pilot.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: varyok-etap23-pilot-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: sendagburak/varyok
+      TAG: v1.3.3-etap23-pilot.1
+      SOURCE: 889126e62bb9446adea3cda25a469693eb762e66
+    steps:
+      - name: Doğrulanmış Pardus paketini indir
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 48125749930
+          name: VarYok-ETAP23-amd64
+          github-token: ${{ github.token }}
+          path: pardus
+      - name: Doğrulanmış Windows EXE dosyalarını indir
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 48116520378
+          name: VarYok-Windows-x64
+          github-token: ${{ github.token }}
+          path: windows
+      - name: Doğrula ve ayrı ön sürümü yayımla
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob globstar
+          dp=(pardus/**/*.deb)
+          setup=(windows/**/VarYok-Kurulum-*-x64.exe)
+          portable=(windows/**/VarYok-Tasinabilir-*-x64.exe)
+          [[ ${#dp[@]} = 1 && ${#setup[@]} = 1 && ${#portable[@]} = 1 ]]
+          [[ "$(dpkg-deb -f "${dp[0]}" Version)" = 1.3.3-2 ]]
+          [[ "$(dpkg-deb -f "${dp[0]}" Architecture)" = amd64 ]]
+          echo "68e2864a4575cc7893b25495d88ff199eecd88196a7f079f1d57941939969d15  ${dp[0]}" | sha256sum -c
+          for exe in "${setup[0]}" "${portable[0]}"; do
+            [[ "$(head -c 2 "$exe")" = MZ ]]
+            [[ "$(stat -c %s "$exe")" -gt 10000000 ]]
+          done
+          mkdir release
+          cp "${dp[0]}" release/VarYok-ETAP23-Wayland-1.3.3-2-amd64.deb
+          cp "${setup[0]}" "${portable[0]}" release/
+          (cd release && sha256sum *.deb *.exe > SHA256SUMS.txt)
+          if gh release view "$TAG" --json tagName >/dev/null 2>&1; then
+            echo "Aynı isimde bir sürüm zaten var; mevcut sürüm değiştirilmedi." >&2
+            exit 1
+          fi
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo "Aynı etiket zaten var; mevcut etiket değiştirilmedi." >&2
+            exit 1
+          fi
+          cat > notes.md <<'EOF'
+          **Pilot sürümdür.** Mevcut v1.3.3 sürümü değiştirilmemiştir.
+
+          - **Pardus amd64:** 1.3.3-2 DEB. Pardus 23.5 / GNOME 43.9 X11 ve yerel Wayland oturumlarında açılış, ders bazlı yoklama ve Excel doğrulandı.
+          - **Windows x64:** Kurulum EXE’si ve taşınabilir EXE. İki paket için otomatik açılış ve örnek yoklama testleri geçti.
+          - **Okul ağı:** Pilot için isteğe bağlıdır. Örnek kayıtlarla sınandı. Fiziksel ETAP 23 tahtası ve okulun FATİH/TTVPN ağı henüz doğrulanmadı. Gerçek öğrenci verisine geçmeden önce kurumun yetki ve veri koruma kontrollerini tamamlayın.
+
+          [Pilot kurulum kılavuzu](https://github.com/sendagburak/varyok/blob/889126e62bb9446adea3cda25a469693eb762e66/docs/ETAP23_PILOT.md)
+          · [Pardus derlemesi ve testleri](https://github.com/sendagburak/varyok/actions/runs/48125749930)
+          · [Windows derlemesi ve testleri](https://github.com/sendagburak/varyok/actions/runs/48116520378)
+
+          Sürüm etiketi Pardus kaynak koduna işaret eder. Windows dosyaları okul ağı pilotunun dbb2db4 derlemesinden alınmıştır; sonraki değişiklikler Linux pencere davranışı, DEB ve Linux testleriyle sınırlıdır. Dosya doğrulaması için SHA256SUMS.txt eklenmiştir.
+          EOF
+          gh release create "$TAG" --target "$SOURCE" --draft --prerelease --latest=false --title "VarYok · ETAP 23 Pilot" --notes-file notes.md release/*
+          export EXPECTED="$(cd release && printf '%s\n' *)"
+          gh release view "$TAG" --json assets,isDraft,isPrerelease | python3 -c 'import json,os,sys; a=json.load(sys.stdin); assert a["isDraft"] and a["isPrerelease"]; assert sorted(x["name"] for x in a["assets"])==sorted(os.environ["EXPECTED"].splitlines()); assert all(x["size"]==os.path.getsize("release/"+x["name"]) for x in a["assets"])'
+          gh release edit "$TAG" --draft=false --prerelease=true --latest=false
+          gh release view "$TAG" --json url,tagName,isDraft,isPrerelease,assets | tee published.json
+          python3 -c 'import json; a=json.load(open("published.json")); assert a["isPrerelease"] and not a["isDraft"]; assert len(a["assets"])==4'
