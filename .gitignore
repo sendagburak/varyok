@@ -177,3 +177,7 @@ server-control.json
 encryption-key.json
 installation-key.json
 push-keys.json
+
+# Okul içi ağ ayarları ve TLS anahtarları
+okul-agi.json
+*.pem

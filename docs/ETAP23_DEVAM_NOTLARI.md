@@ -26,3 +26,7 @@ Durum: **Geliştirme henüz başlamadı; bu dal çalışır bir ETAP veya ağ s�
 - Başlangıçtaki `npm test`, arayüz henüz derlenmediği için mevcut HTML ve masaüstü açılış testlerinde 503/başlatma hatası verdi. Temiz doğrulama için önce `npm run build`, ardından `npm test` veya `npm run verify` çalıştırılmalıdır; bu sonuç ETAP desteğinin tamamlandığı anlamına gelmez.
 - Önce Linux/Pardus paketleme ve platforma uygun Node yolu, ardından kişisel öğretmen hesabı ve tahtada sınıf listesi, eşleştirilmiş güvenli ağ aktarımı, idarede toplu rapor ve çevrimdışı kuyruk uçtan uca uygulanmalıdır. Öğretmenin farklı tahtalarda kullanacağı ayrı hesapların oluşturulması ve güvenli yönetimi tasarımın parçası olmalıdır.
 - Ayrı sentetik test veritabanları ve iki süreç üzerinden ağ bağlantısı, kopma/yeniden gönderme, yinelenen iletim, çakışmalar, kimlik doğrulama, geçmiş derslerin korunması ve çok sınıflı Excel testi yapılmalıdır. Gerçek ETAP/FATİH cihazında test edilmemiş sonuçlar açıkça belirtilmelidir.
+
+## 8 Aralık 2026 · bulut geliştirme güncellemesi
+
+Yukarıdaki “geliştirme henüz başlamadı” satırı ilk devri anlatır. Bu dal için ETAP 23 amd64 hedefli Electron .deb, okul içi alıcı, tahta kuyruğu ve idarede toplu rapor kodu eklendi. Windows yolunun korunması otomatik testte kontrol edildi; yeni Windows EXE ve gerçek tahta/FATİH kabulü, ayrıca doğrulanmadıkça hazır sayılmamalıdır. Kurulum ve sentetik pilot: [ETAP23_PILOT.md](ETAP23_PILOT.md).

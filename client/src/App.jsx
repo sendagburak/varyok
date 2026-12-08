@@ -13,6 +13,7 @@ import Notifications from './Notifications';
 import SchoolRecovery from './SchoolRecovery';
 import Guide from './Guide';
 import DailyAttendance from './DailyAttendance';
+import SchoolLan from './SchoolLan';
 import {createEmergencySound} from './emergencySound';
 
 export default function App({deployment}) {
@@ -1080,6 +1081,7 @@ export default function App({deployment}) {
         {activeTab === 'guide' && <Guide/>}
         {!allClasses.length && activeTab !== 'guide' && <p className="panel mb-4">{schoolMode && isAnyAdmin ? 'Henüz sınıf yok. Okul / sınıf kurulumu bölümünden sınıfları ve öğrencileri ekleyin. Ek kullanıcı veya ders programı zorunlu değildir.' : 'Henüz erişebildiğiniz sınıf yok. Okul / sınıf kurulumu bölümünden sınıf ve ders programı tanımlayın.'}</p>}
         {/* TAB 1: ATTENDANCE */}
+        {activeTab === 'attendance' && schoolMode && ['teacher','admin','superadmin'].includes(currentUser.role) && <SchoolLan request={apiFetch} isAdmin={isAnyAdmin} today={turkeyTime.date} download={downloadFile}/>}
         {activeTab === 'attendance' && schoolMode && isAnyAdmin && <DailyAttendance request={apiFetch} classes={allClasses} periods={periods} classId={selectedClassId} onClassChange={setSelectedClassId} date={attendanceDate} onDateChange={setAttendanceDate} today={turkeyTime.date} downloadFile={downloadFile} onDirtyChange={setHasDailyDraft}/>}
         {activeTab === 'attendance' && !(schoolMode && isAnyAdmin) && (
           <div className="space-y-6">

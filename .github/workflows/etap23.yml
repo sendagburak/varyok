@@ -1,0 +1,29 @@
+name: Pardus ETAP 23 deneme paketi
+on:
+  workflow_dispatch:
+  push:
+    branches: [gelistirme/etap23-okul-agi]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - run: npm ci --prefix client --no-audit --no-fund
+      - run: npm run verify
+      - name: Node çalışma ortamını ekle
+        run: install -Dm755 "$(command -v node)" bin/node
+      - run: npm ci --prefix desktop --no-audit --no-fund
+      - run: npm --prefix desktop run dist:etap
+      - run: node scripts/linux-package-smoke.cjs dist_installer/*.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VarYok-ETAP23-amd64
+          path: dist_installer/*.deb
+          if-no-files-found: error

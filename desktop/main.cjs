@@ -1,5 +1,5 @@
 const {app,BrowserWindow,dialog,session}=require('electron');
-const path=require('node:path');const {startBackend}=require('./backend-process.cjs');const {schoolDataPath}=require('./data-path.cjs');
+const path=require('node:path');const {bundledNodePath,startBackend}=require('./backend-process.cjs');const {schoolDataPath}=require('./data-path.cjs');
 const {installCloseConfirmation}=require('./close-confirmation.cjs');
 app.setName('VarYok');
 // Allows an isolated synthetic profile in automated Windows package tests.
@@ -11,7 +11,7 @@ else {
  app.on('second-instance',()=>{if(mainWindow){if(mainWindow.isMinimized())mainWindow.restore();mainWindow.focus();}});
  app.whenReady().then(async()=>{
   const root=app.isPackaged?path.join(process.resourcesPath,'dersteyim'):path.resolve(__dirname,'..');
-  const nodeBinary=process.env.DERSTEYIM_NODE||path.join(root,'bin','node.exe');
+  const nodeBinary=process.env.DERSTEYIM_NODE||(app.isPackaged||process.platform==='win32'?bundledNodePath(root):'node');
   const legacyUserData=process.env.DERSTEYIM_TEST_PROFILE_DIR?null:path.join(app.getPath('appData'),'Dersteyim');
   const dataDir=schoolDataPath(app.getPath('userData'),legacyUserData);
   service=await startBackend({nodeBinary,root,dataDir});
@@ -20,7 +20,7 @@ else {
   session.defaultSession.webRequest.onBeforeRequest((details,callback)=>{
    const allowed=details.url.startsWith(origin+'/')||details.url.startsWith('blob:')||details.url.startsWith('data:');callback({cancel:!allowed});
   });
-  mainWindow=new BrowserWindow({width:1280,height:820,minWidth:800,minHeight:600,show:false,autoHideMenuBar:true,title:'VarYok',backgroundColor:'#f8fafc',icon:path.join(root,'assets','varyok.ico'),webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,devTools:!app.isPackaged}});
+  mainWindow=new BrowserWindow({width:1280,height:820,minWidth:800,minHeight:600,show:false,autoHideMenuBar:true,title:'VarYok',backgroundColor:'#f8fafc',icon:path.join(root,'assets',process.platform==='win32'?'varyok.ico':'varyok-square.png'),webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,devTools:!app.isPackaged}});
   installCloseConfirmation(mainWindow,dialog);
   mainWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   mainWindow.webContents.on('will-navigate',(event,url)=>{if(!url.startsWith(origin+'/'))event.preventDefault();});

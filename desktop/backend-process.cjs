@@ -1,4 +1,9 @@
 const fs=require('node:fs');const net=require('node:net');const path=require('node:path');const {spawn}=require('node:child_process');
+function bundledNodePath(root,platform=process.platform) {
+ if(platform==='win32')return path.join(root,'bin','node.exe');
+ if(platform==='linux')return path.join(root,'bin','node');
+ throw new Error('Bu platform için paketlenmiş Node çalışma ortamı yok.');
+}
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function freePort(){return await new Promise((resolve,reject)=>{const s=net.createServer();s.once('error',reject);s.listen(0,'127.0.0.1',()=>{const port=s.address().port;s.close(()=>resolve(port));});});}
 async function stopPrevious(dataDir){
@@ -38,4 +43,4 @@ async function startBackend({nodeBinary,root,dataDir,extraEnv={}}){
   throw new Error('Uygulama zamanında açılamadı. Günlük dosyasını kontrol edin.');
  }catch(e){await stop();throw e;}
 }
-module.exports={startBackend};
+module.exports={bundledNodePath,startBackend};

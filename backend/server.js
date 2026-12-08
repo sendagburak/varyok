@@ -9,6 +9,7 @@ const {startNotificationWorker,stopNotificationWorker}=require('./notificationWo
 const {ensureSetup}=require('../scripts/setup');
 const installation=require('./installation');
 const app=express();
+const schoolLan=require('./schoolLan');
 let localShutdown,controlToken;const serverInstanceId=require('node:crypto').randomUUID();
 app.post('/internal/shutdown',(req,res)=>{if(!localShutdown||!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)||req.get('X-Control-Token')!==controlToken)return res.status(403).json({success:false});res.json({success:true});setTimeout(localShutdown,100);});
 if(config.TRUST_PROXY)app.set('trust proxy',1);
@@ -49,10 +50,29 @@ function startServer(){
   ensureSetup();
   if(!checkIntegrity().healthy)throw new Error('Veritabanı bütünlük kontrolü başarısız.');
   global.coldStartDuration=Date.now()-start;
+  // An invalid LAN config must not disable existing local attendance.
+  let transport;
+  if(config.APP_MODE==='school'){
+    try {
+      const lan=schoolLan.readSettings(config.DATA_DIR);
+      if(lan){
+        if(!installation.state().activated)throw new Error('Önce yerel okul kurulumu yapılmalı.');
+        schoolLan.prepare(db);
+        app.locals.schoolLan=lan;
+        if(lan.mode==='board')transport=schoolLan.startSender(db,lan);
+        else {
+          const receiver=schoolLan.receiver(db,lan);
+          receiver.on('error',()=>{ app.locals.schoolLanError=true; console.error('Okul ağı alıcısı açılamadı. Adres, port ve izinleri kontrol edin.'); });
+          receiver.listen(lan.port,lan.host);
+          transport={stop:()=>new Promise(resolve=>receiver.close(()=>resolve()))};
+        }
+      }
+    } catch { app.locals.schoolLanError=true; console.error('Okul ağı ayarları geçersiz; yerel çalışma açık kaldı.'); }
+  }
   const server=app.listen(config.PORT,config.HOST,(error)=>{if(error)return;global.coldStartDuration=Date.now()-bootTime;controlToken=require('node:crypto').randomBytes(32).toString('hex');fs.writeFileSync(path.join(config.DATA_DIR,'server-control.json'),JSON.stringify({pid:process.pid,port:config.PORT,token:controlToken,instanceId:serverInstanceId}),{mode:0o600});console.log(`VarYok 1.3.3 hazır: http://${config.HOST}:${config.PORT} (${Date.now()-start} ms)`);console.log(mailStatus().message);startNotificationWorker();});
-  server.on('error',err=>{console.error(err.code==='EADDRINUSE'?`Port ${config.PORT} kullanımda. Diğer uygulamayı kapatın veya .env içindeki PORT değerini değiştirin.`:`Sunucu açılamadı: ${err.message}`);closeDatabase();process.exitCode=1;});
+  server.on('error',err=>{console.error(err.code==='EADDRINUSE'?`Port ${config.PORT} kullanımda. Diğer uygulamayı kapatın veya .env içindeki PORT değerini değiştirin.`:`Sunucu açılamadı: ${err.message}`);Promise.resolve(transport?.stop()).finally(()=>{closeDatabase();process.exitCode=1;});});
   let closing=false;
-  const shutdown=async()=>{if(closing)return;closing=true;setTimeout(()=>process.exit(1),30000).unref();const httpDone=new Promise(resolve=>server.close(resolve));await Promise.all([httpDone,stopNotificationWorker()]);try{fs.unlinkSync(path.join(config.DATA_DIR,'server-control.json'));}catch{}closeDatabase();process.exit(0);};
+  const shutdown=async()=>{if(closing)return;closing=true;setTimeout(()=>process.exit(1),30000).unref();const httpDone=new Promise(resolve=>server.close(resolve));await Promise.all([httpDone,stopNotificationWorker(),transport?.stop()]);try{fs.unlinkSync(path.join(config.DATA_DIR,'server-control.json'));}catch{}closeDatabase();process.exit(0);};
   localShutdown=shutdown;
   process.on('SIGINT',shutdown);process.on('SIGTERM',shutdown);return server;
 }

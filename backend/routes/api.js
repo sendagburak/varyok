@@ -244,6 +244,7 @@ function saveAttendancePeriod(req,c,date,b,stamp,savedAt){
       if(!existing && date===today() && (config.EMAIL_ENABLED||config.PUSH_ENABLED))db.prepare("INSERT INTO notification_queue(session_id,student_id,parent_email,parent_phone,student_name_masked,class_name,period_name,teacher_name,absent_time_turkey,scheduled_send_time,status,channel) VALUES(?,?,?,?,?,?,?,?,?,?,'PENDING','EMAIL')").run(sessionId,s.id,'','',s.masked_name,c.name,`${period}. Ders`,req.user.full_name,savedAt,stamp+30*60000);
     }else db.prepare("UPDATE notification_queue SET status='CANCELLED',response_log='Yoklama düzeltildi' WHERE session_id=? AND student_id=? AND status='PENDING'").run(sessionId,s.id);
   }
+  require('../schoolLan').enqueue(db,req.app.locals.schoolLan,c,date,period,pupils,records);
   audit(req,'ATTENDANCE_SAVED','CLASS',c.id,`${date}, ${period}. ders, gelmeyen: ${absentCount}`);
   return {period,sessionId,absentCount,saved_timestamp:version};
 }
@@ -268,6 +269,31 @@ router.post('/attendance/save-batch',async(req,res)=>{
   const periods=db.transaction(()=>prepared.map(item=>saveAttendancePeriod(req,c,date,item,stamp,savedAt)))();
   const report=await dailyReport(c,date);
   res.json({success:true,periods,savedAt,export:report,message:`${periods.length} ders saati kaydedildi. ${report?(report.success?'Günlük Excel raporu Masaüstü/Yoklamalar klasöründe güncellendi.':report.message):''}`});
+});
+router.get('/school-lan/status',(req,res)=>{
+  staff(req);
+  const cfg=req.app.locals.schoolLan;
+  if(cfg?.mode==='board'){
+    const {count}=db.prepare('SELECT COUNT(*) AS count FROM lan_outbox WHERE sent=0').get();
+    const {errors}=db.prepare("SELECT COUNT(*) AS errors FROM lan_outbox WHERE sent=0 AND error IN ('Çakışma','Eşleştirme reddedildi','Yerel listeyi kontrol edin')").get();
+    return res.json({mode:'board',pending:count,errors});
+  }
+  res.json({mode:cfg?.mode||'off',configurationError:!!req.app.locals.schoolLanError});
+});
+function requireLanReceiver(req){
+  admin(req);
+  if(req.app.locals.schoolLan?.mode!=='receiver')fail(404,'Okul ağı alıcısı ayarlanmamış.');
+}
+router.get('/school-lan/day',(req,res)=>{
+  requireLanReceiver(req);
+  res.json({rows:require('../schoolLan').listDay(db,isoDate(req.query.date))});
+});
+router.get('/school-lan/export',async(req,res)=>{
+  requireLanReceiver(req);
+  const date=isoDate(req.query.date),book=require('../schoolLan').report(db,date);
+  res.attachment(`VarYok-Okul-Agi-${date}.xlsx`);
+  res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.set('Cache-Control','no-store').send(Buffer.from(await book.xlsx.writeBuffer()));
 });
 function queueItem(req,qid){staff(req);const q=db.prepare('SELECT q.*,a.class_id FROM notification_queue q JOIN attendance_sessions a ON a.id=q.session_id WHERE q.id=?').get(id(qid));if(!q)fail(404,'Bildirim bulunamadı.');getClass(req,q.class_id,true);return q;}
 router.get('/attendance/queue',(req,res)=>{
