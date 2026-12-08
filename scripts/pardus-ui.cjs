@@ -25,7 +25,7 @@ let running;
 async function start(){
  const port=await freePort(), profile=p.join(tmp,'profile'), data=p.join(profile,'okul-verileri');
  const log=fs.openSync(p.join(tmp,'electron.log'),'a');
- const child=spawn(p.join(app,'varyok-desktop'),['--no-sandbox',...(process.env.CI_OZONE?['--ozone-platform='+process.env.CI_OZONE]:['--disable-gpu']),'--disable-dev-shm-usage','--remote-debugging-address=127.0.0.1','--remote-debugging-port='+port,'--lang=tr'],{env:{...process.env,DERSTEYIM_TEST_PROFILE_DIR:profile,DERSTEYIM_DOCUMENTS_DIR:p.join(tmp,'Belgeler'),DERSTEYIM_DESKTOP_DIR:p.join(tmp,'Masaustu')},stdio:['ignore',log,log]});
+ const child=spawn(p.join(app,'varyok-desktop'),['--no-sandbox',...(process.env.CI_OZONE?['--ozone-platform='+process.env.CI_OZONE,'--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding']:['--disable-gpu']),'--disable-dev-shm-usage','--remote-debugging-address=127.0.0.1','--remote-debugging-port='+port,'--lang=tr'],{env:{...process.env,DERSTEYIM_TEST_PROFILE_DIR:profile,DERSTEYIM_DOCUMENTS_DIR:p.join(tmp,'Belgeler'),DERSTEYIM_DESKTOP_DIR:p.join(tmp,'Masaustu')},stdio:['ignore',log,log]});
  fs.closeSync(log);child.on('error',e=>console.error(e.message));
  const x={child,data};running=x;
  const ctrl=await until(()=>JSON.parse(fs.readFileSync(p.join(data,'server-control.json'),'utf-8')),'yerel VarYok servisi');
@@ -48,7 +48,7 @@ async function click(x,text){
  A.equal(await x.ui.evaluate(text=>{const b=[...document.querySelectorAll('button')].find(e=>e.textContent.trim()===text&&!e.disabled);if(!b)return false;b.click();return true;},text),true,text);
 }
 async function screenshot(x,name){
- await x.ui.evaluate(async()=>{window.scrollTo(0,0);await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return true;});
+ console.log('Görüntü al: '+name); await x.ui.send('Page.bringToFront'); await x.ui.evaluate(()=>{window.scrollTo(0,0);return true;}); await wait(350);
  const {data}=await x.ui.send('Page.captureScreenshot',{format:'png',fromSurface:true});const bytes=Buffer.from(data,'base64');
  A.ok(bytes.length>22000);fs.writeFileSync(p.join(out,name+'.png'),bytes);
 }
