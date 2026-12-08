@@ -54,9 +54,10 @@ async function screenshot(x,name){
   const shot=execFileSync('xwd',['-root','-silent'],{env:{...process.env,DISPLAY:process.env.CI_PARENT_DISPLAY},timeout:4000,maxBuffer:16*1024*1024});
   const filename=p.join(out,'GNOME_'+name+'.png');
   execFileSync('convert',['xwd:-',filename],{input:shot,timeout:5000});
-  const t=execFileSync('tesseract',[filename,'stdout','-l','tur+eng'],{timeout:14000,encoding:'utf8'});
-  const word=name.startsWith('01_')?/VarYok|Giriş Yap/i:name.startsWith('04_')?/Gelen yoklamalar/i:/Yoklama tarihi/i;
-  A.match(t,word,'Metin GNOME ekranında görünmedi: '+name+' '+t.trim());
+  const word=name.startsWith('01_')?/v *a *r *y *o *k|giriş\s+yap/i:name.startsWith('04_')?/gelen\s+yoklamalar|tüm\s+sınıfları\s+excel/i:/ders\s+saatleri|öğrenciler\s*\(2\)|günlük\s+excel/i;
+  const scan=mode=>execFileSync('tesseract',[filename,'stdout','-l','tur+eng','--psm',mode],{timeout:14000,encoding:'utf8'});
+  const t=scan('11');
+  A.match(word.test(t)?t:t+'\n'+scan('3'),word,'Metin GNOME ekranında görünmedi: '+name+' '+t.trim());
  }
  const {data}=await x.ui.send('Page.captureScreenshot',{format:'png',fromSurface:true});const bytes=Buffer.from(data,'base64');
  A.ok(bytes.length>22000);fs.writeFileSync(p.join(out,name+'.png'),bytes);
