@@ -96,7 +96,7 @@ test('two boards retain offline lessons and independently transfer to authentica
     do{
       const r=await request(office,'/api/school-lan/day?date='+date);
       assert.equal(r.status,200);rows=(await r.json()).rows;
-      if(rows.length===2&&rows[0].periods[3]==='Geldi')break;
+      if(rows.length===2&&rows[0].periods[0]==='Geç'&&rows[0].periods[3]==='Geldi'&&rows[1].periods[2]==='İzinli')break;
       await wait(250);
     }while(Date.now()<deadline);
     assert.deepEqual(rows,[
