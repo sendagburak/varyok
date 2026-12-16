@@ -5,7 +5,7 @@ const {setTimeout:wait}=require('node:timers/promises'), net=require('node:net')
 const [app,out]=process.argv.slice(2), tmp=fs.mkdtempSync(p.join(os.tmpdir(),'varyok-gui-'));
 const password=randomBytes(22).toString('hex'), username='deneme.idare';
 const current=new Intl.DateTimeFormat('sv-SE',{ timeZone:'Europe/Istanbul' }).format(new Date());
-const y=Number(current.slice(0,4))-(Number(current.slice(5,7))<8?1:0), year=y+'-'+(y+1);
+const y=Number(current.slice(0,4))-(Number(current.slice(5,7))<9?1:0), year=y+'-'+(y+1);
 const packaged=p.join(app,'resources','dersteyim');
 const Excel=require(p.join(packaged,'node_modules','exceljs'));
 function freePort(){return new Promise((res,rej)=>{const s=net.createServer();s.once('error',rej).listen(0,'127.0.0.1',()=>{const x=s.address().port;s.close(()=>res(x));});});}
@@ -71,7 +71,17 @@ async function signIn(x){
 async function scenario(){
  let x=await start();
  const health=await api(x,'/api/health');A.equal(health.database.status,'HEALTHY');
- await api(x,'/api/setup/local',{username,password});
+ await see(x,'VarYok ilk kurulum');
+ await x.ui.evaluate((u,p)=>{
+   const form=document.querySelector('form');
+   form.querySelector('select').value='board';
+   form.querySelector('select').dispatchEvent(new Event('change',{bubbles:true}));
+   for(const [field,value] of [['username',u],['password',p],['repeat',p]])form.elements[field].value=value;
+ },username,password);
+ await click(x,'Hesabı oluştur');await see(x,'Kodu kaydettim');
+ await click(x,'Kodu kaydettim · Girişe dön');await see(x,'Yeni kullanıcı oluştur');
+ await click(x,'Yeni kullanıcı oluştur');await see(x,'Yetkili kullanıcı adı');
+ await click(x,'Mevcut kullanıcıyla devam et');
  await x.ui.send('Page.reload');await see(x,'Giriş Yap');await screenshot(x,'01_VarYok_Giris');
  x.token=(await api(x,'/api/auth/login',{usernameOrEmail:username,password})).token;
  await api(x,'/api/classes',{grade_level:6,section:'A',academic_year:year});
@@ -91,6 +101,10 @@ async function scenario(){
  A.deepEqual(book.worksheets[0].getRow(3).values.slice(3,6),['Geç','İzinli','Kayıt yok']);
  console.log('Electron açıldı: giriş, iki bağımsız ders saati, farklı öğrenci durumları ve günlük Excel doğrulandı.');
  const data=x.data;await stop(x);
+ fs.renameSync(data,data+'-tahta');
+ x=await start();
+ await api(x,'/api/setup/local',{username,password});
+ await stop(x);
  const port=await freePort(), devices=['deneme-6a','deneme-6b'].map((id,i)=>({id,token:randomBytes(32).toString('hex'),classes:[year+':6-'+(i?'B':'A')]}));
  execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=127.0.0.1','-addext','subjectAltName=IP:127.0.0.1','-keyout',p.join(data,'key.pem'),'-out',p.join(data,'cert.pem')],{stdio:'ignore'});
  fs.writeFileSync(p.join(data,'okul-agi.json'),JSON.stringify({mode:'receiver',bind:'127.0.0.1',port,cert:'cert.pem',key:'key.pem',devices:devices.map(({id,token,classes})=>({id,classes,tokenSha256:createHash('sha256').update(token).digest('hex')}))}));

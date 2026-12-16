@@ -2,9 +2,9 @@
 
 <img src="assets/varyok-logo.png" alt="VarYok logosu" width="360">
 
-VarYok, okul yoklamalarını bilgisayarda tutmak üzere geliştirilen açık kaynaklı bir Windows masaüstü uygulamasıdır. Bu kaynak paketi 1.3 için geliştirme sürümüdür. Windows iş akışında EXE üretilmiş ve örnek verilerle açılış, hesap ve yoklama raporu test edilmiştir.
+VarYok 1.4, Pardus ETAP 23 sınıf tahtaları ile Windows veya Pardus idare bilgisayarlarını okulun yerel ağı üzerinden bağlayan açık kaynaklı masaüstü pilotudur. [Güncel kurulum, hesaplar ve gün sonu raporu](docs/OKUL_KULLANIM.md).
 
-Windows için deneme sürümleri ve EXE dosyaları [GitHub sürümlerinde](https://github.com/sendagburak/varyok/releases) bulunur.
+Paketler için [GitHub sürümlerinde](https://github.com/sendagburak/varyok/releases) **1.4.0 okul ağı pilotunu** seçin. Önceki 1.3.3 paketleri otomatik keşif içermez.
 
 Projenin önceki adı Dersteyim'di. Önceki masaüstü sürümünün veri klasörü bulunursa, yeni klasör henüz yokken mevcut kayıtlar olduğu yerde açılır; eski dosyalar silinmez. Giriş bilgileri de önceki klasörde kalmış olabilir. Her iki veri klasörü de varsa otomatik birleştirme yapılmaz; işlemden önce her iki klasörün güvenli yedeğini alın.
 
@@ -12,16 +12,16 @@ Projenin önceki adı Dersteyim'di. Önceki masaüstü sürümünün veri klasö
 
 - İlk açılışta kullanıcı kendi kullanıcı adını ve şifresini oluşturur. Okul talep formu, yetki dosyası ve ayrı yönetim aracı kullanılmaz.
 - Tek bilgisayardaki ilk hesap bütün sınıfların yoklamasını alabilir; ek kullanıcılar ve öğretmenlere ait haftalık ders programı isteğe bağlıdır.
-- Uygulama kendi penceresinde açılacak şekilde hazırlanmıştır; Chrome sekmesi açılması amaçlanmaz. Arkada yalnızca aynı bilgisayardan erişilen bir yerel servis bulunur.
+- Uygulama kendi penceresinde açılacak şekilde hazırlanmıştır; Chrome sekmesi açılması amaçlanmaz. Arayüz servisi bu bilgisayara özeldir. Ayrı okul ağı hizmeti onaylı cihazlarla haberleşir.
 - Eğitim öğretim yılı otomatik önerilir; gelecek yıllar seçilebilir veya yazılabilir. Önceki yılların yoklamaları korunur. Öğrenci aktarımı otomatik değildir.
-- Her bilgisayar kendi veritabanını tutar. Farklı bilgisayarlar otomatik eşitlenmez; bu sürüm ortak okul sunucusu değildir.
+- Her bilgisayar kendi veritabanını tutar. Onaylı tahtalar dersleri ana idarenin arşivine aktarır. En fazla iki ek idare buradan rapor alır.
 - E-posta ve push kodları korunur, okul modunda kapalıdır. İnternet, ücretli API, host ve domain günlük çalışma için gerekli değildir.
 - e-Okul ile otomatik entegrasyon yoktur. Sınıf listesi ve ders programı XLSX veya CSV dosyasından aktarılır.
 - Kullanım kılavuzu ilk kurulum, giriş ve uygulama içinden çevrimdışı açılır. Acil durum onayında seçilen türün sesli uyarısı bilgisayarın hoparlöründe çalar; sesler uygulamada üretilir, haricî servis veya ses kaydı kullanılmaz. Bu özellik kurumun acil durum sistemlerinin yerine geçmez.
 
 ## Giriş bilgileri ve gizlilik
 
-Kullanıcıların şifreleri istenen işleyiş gereği **Belgeler/VarYok** altında okunabilir TXT dosyalarında tutulur. Bu dosyaya ulaşabilen herkes ilgili hesaba girebilir. Bilgisayar hesabını ve diski koruyun; giriş bilgilerini, öğrencilerin verilerini ve veritabanı anahtarlarını GitHub'a yüklemeyin. Şifre dosyasında kullanıcı adı ve şifre görüntülenebilir. Uygulama giriş ekranındaki **Şifremi unuttum** düğmesi bu klasörü açmayı dener.
+Yeni ağ profilleri parola özeti ve tek kullanımlık kurtarma kodu kullanır. Önceki sürümlerdeki okunabilir TXT dosyaları silinmez. Kurulumdan sonra eski parolaları değiştirip bu dosyaları güvenli şekilde koruyun. Yedek, parola, kurtarma kodu ve öğrenci verilerini depoya göndermeyin.
 
 Bu uygulamanın kullanılması tek başına KVKK'ya uygunluk garantisi veya resmî uygunluk belgesi sağlamaz. Kullanıcı ve kurum gerekli idari ve teknik tedbirleri ayrıca değerlendirmelidir.
 

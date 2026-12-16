@@ -1,3 +1,5 @@
+> Bu belge yalnızca eski 1.3.3 pilotuna aittir. Otomatik ağ için [1.4 kılavuzunu](OKUL_KULLANIM.md) kullanın.
+
 # VarYok · ETAP 23 / okul ağı deneme kılavuzu
 
 Bu bir geliştirme dalı pilotudur. Debian amd64 üzerinde paket ve sentetik test, ETAP tahtasında veya okulun FATİH/TTVPN ağında kabul testi yerine geçmez. Bu rapor resmî sınıf/ders defterinin yerine geçen bir belge değildir. Gerçek veriyle kullanmadan önce kurumun yetkilendirme, saklama, yedekleme ve veri güvenliği değerlendirmesi gerekir.

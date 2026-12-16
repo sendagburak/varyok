@@ -18,7 +18,8 @@ const password = v => { if (typeof v !== 'string' || v.length < 12 || v.length >
 const isoDate = v => { if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v)) || new Date(v).toISOString().slice(0,10) !== v) fail(400, 'Tarih YYYY-AA-GG biçiminde olmalıdır.'); return v; };
 function audit(req, action, type, resourceId, details = '') { logAudit({ user_id: req.user?.id, user_name: ['parent','student'].includes(req.user?.role)?maskFullName(req.user.full_name):req.user?.full_name, role: req.user?.role, action, resource_type: type, resource_id: resourceId, ip_address: req.ip, device_fingerprint: req.deviceFingerprint, details }); }
 function changeCredential(username,pass,operation){
-  if(config.APP_MODE!=='school'||!require('../installation').state().localSetup)return db.transaction(operation)();
+  if(config.APP_MODE!=='school'||!require('../installation').state().localSetup||require('../installation').state().deviceRole||
+     (db.prepare("SELECT 1 FROM sqlite_master WHERE name='local_recovery'").get()&&db.prepare('SELECT 1 FROM local_recovery JOIN users ON users.id=user_id WHERE username=?').get(username)))return db.transaction(operation)();
   const fs=require('node:fs'),files=require('../localFiles'),file=files.credentialPath(username);
   const previous=fs.existsSync(file)?fs.readFileSync(file):null;let written=false;
   try{return db.transaction(()=>{const result=operation();files.saveCredential(username,pass);written=true;return result;})();}
@@ -28,11 +29,13 @@ function roles(req, ...allowed) { if (!allowed.includes(req.user.role)) fail(403
 function schoolAccess(req, schoolId) { if(config.APP_MODE==='school'&&req.boundSchool!==Number(schoolId))fail(403,'Bu kurulumda başka bir okula erişilemez.'); if (req.user.role !== 'superadmin' && req.user.school_id !== Number(schoolId)) fail(403, 'Bu okula erişim yetkiniz yok.'); }
 const staff = req => roles(req, 'superadmin','admin','teacher');
 const admin = req => roles(req, 'superadmin','admin');
+const boardTeacher=req=>req.user.role==='teacher' && req.app.locals.schoolLan?.automatic && req.app.locals.schoolLan.role==='board';
+const classroom=req=>{if(!boardTeacher(req))admin(req);};
 function getClass(req, classId, write = false) {
   const row = db.prepare('SELECT * FROM classes WHERE id=?').get(id(classId, 'Sınıf'));
   if (!row) fail(404, 'Sınıf bulunamadı.');
   schoolAccess(req, row.school_id);
-  if (req.user.role === 'teacher') { const active=periodsFor(row.school_id).find(p=>time()>=p.start_time&&time()<p.end_time); if(row.academic_year!==config.academicYear()||!active||!db.prepare('SELECT 1 FROM schedules WHERE teacher_id=? AND class_id=? AND day_of_week=? AND period=?').get(req.user.id,row.id,turkeyDay(),active.period))fail(403,'Bu sınıfın bilgileri yalnızca güncel ders saatinizde açılır.'); }
+  if (req.user.role === 'teacher' && !boardTeacher(req)) { const active=periodsFor(row.school_id).find(p=>time()>=p.start_time&&time()<p.end_time); if(row.academic_year!==config.academicYear()||!active||!db.prepare('SELECT 1 FROM schedules WHERE teacher_id=? AND class_id=? AND day_of_week=? AND period=?').get(req.user.id,row.id,turkeyDay(),active.period))fail(403,'Bu sınıfın bilgileri yalnızca güncel ders saatinizde açılır.'); }
   if (['parent','student'].includes(req.user.role)) {
     if (write || !db.prepare('SELECT 1 FROM student_accounts a JOIN students s ON s.id=a.student_id WHERE a.user_id=? AND (s.class_id=? OR EXISTS (SELECT 1 FROM attendance_records r JOIN attendance_sessions h ON h.id=r.session_id WHERE r.student_id=s.id AND h.class_id=?))').get(req.user.id,row.id,row.id)) fail(403, 'Bu sınıfa erişiminiz yok.');
   }
@@ -40,7 +43,7 @@ function getClass(req, classId, write = false) {
 }
 function classesFor(req) {
   if (req.user.role === 'superadmin') return db.prepare('SELECT c.*,s.name AS school_name FROM classes c JOIN schools s ON s.id=c.school_id ORDER BY s.name,c.name').all();
-  if (req.user.role === 'teacher') { const active=periodsFor(req.user.school_id).find(p=>time()>=p.start_time&&time()<p.end_time); return active?db.prepare('SELECT DISTINCT c.* FROM classes c JOIN schedules s ON c.id=s.class_id WHERE c.school_id=? AND s.teacher_id=? AND s.day_of_week=? AND s.period=? AND c.academic_year=? ORDER BY c.name').all(req.user.school_id,req.user.id,turkeyDay(),active.period,config.academicYear()):[]; }
+  if (req.user.role === 'teacher' && !boardTeacher(req)) { const active=periodsFor(req.user.school_id).find(p=>time()>=p.start_time&&time()<p.end_time); return active?db.prepare('SELECT DISTINCT c.* FROM classes c JOIN schedules s ON c.id=s.class_id WHERE c.school_id=? AND s.teacher_id=? AND s.day_of_week=? AND s.period=? AND c.academic_year=? ORDER BY c.name').all(req.user.school_id,req.user.id,turkeyDay(),active.period,config.academicYear()):[]; }
   if (['parent','student'].includes(req.user.role)) return db.prepare('SELECT DISTINCT c.* FROM classes c WHERE c.school_id=? AND EXISTS (SELECT 1 FROM student_accounts a JOIN students s ON s.id=a.student_id WHERE a.user_id=? AND (s.class_id=c.id OR EXISTS (SELECT 1 FROM attendance_records r JOIN attendance_sessions h ON h.id=r.session_id WHERE r.student_id=s.id AND h.class_id=c.id))) ORDER BY c.academic_year DESC,c.name').all(req.user.school_id,req.user.id);
   return db.prepare('SELECT * FROM classes WHERE school_id=? ORDER BY academic_year DESC,name').all(req.user.school_id);
 }
@@ -94,17 +97,59 @@ router.post('/auth/login',(req,res) => {
   setCookie(req,res,token); req.user=userView(u); audit(req,'USER_LOGIN','AUTH',u.id);
   res.json({success:true,token,user:req.user,deviceApproved:true});
 });
+router.post('/auth/add-local',(req,res)=>{
+  const installation=require('../installation');
+  installation.requireLocal(req);
+  const profile=installation.state();
+  if(!profile.localSetup)fail(403,'Yerel okul hesabı gerekli.');
+  limit(req,'add-local:'+req.ip);
+  const b=req.body;
+  const owner=db.prepare('SELECT * FROM users WHERE lower(username)=lower(?) AND school_id=?').get(text(b.owner,'Yetkili kullanıcı',80),profile.school.id);
+  if(!owner||owner.must_change_password||!(owner.role==='admin'||owner.id===profile.ownerId)||
+     !verifyPassword(b.ownerPassword,owner.password_hash))fail(403,'Bu cihazın ilk hesabı veya bir idareci hesabı ile doğrulayın.');
+  if(!['teacher','admin'].includes(b.role)||b.role==='admin'&&(owner.role!=='admin'||profile.deviceRole==='board'))fail(403,'Tahtada yalnızca öğretmen hesabı eklenebilir.');
+  const username=text(b.username,'Kullanıcı adı',80),pass=password(b.password);
+  if(!/^[-_.\p{L}\p{N}]{3,80}$/u.test(username)||pass.trim()!==pass)fail(400,'Kullanıcı adını ve şifrenin başında veya sonunda boşluk olmadığını kontrol edin.');
+  if(db.prepare('SELECT 1 FROM users WHERE lower(username)=lower(?)').get(username))fail(409,'Bu kullanıcı adı zaten var.');
+  const recovery=db.transaction(()=>{
+    const r=db.prepare('INSERT INTO users(school_id,username,email,password_hash,role,full_name,title,created_at,created_by,must_change_password) VALUES(?,?,?,?,?,?,?,?,?,0)')
+    .run(profile.school.id,username,crypto.randomUUID()+'@localhost.invalid',hashPassword(pass),b.role,username,b.role==='admin'?'İdareci':'Öğretmen',nowText(),owner.id);
+    req.user=userView(owner);audit(req,'USER_CREATED','USER',Number(r.lastInsertRowid));
+    return installation.newRecovery(Number(r.lastInsertRowid));
+  })();
+  res.status(201).json({success:true,recovery});
+});
+router.post('/auth/recover',(req,res)=>{
+  const installation=require('../installation');
+  installation.requireLocal(req);
+  if(!installation.state().localSetup)fail(403,'Yerel hesap gerekli.');
+  limit(req,'recover:'+req.ip);
+  const name=text(req.body.username,'Kullanıcı adı',80),pass=password(req.body.password);
+  if(pass!==pass.trim())fail(400,'Şifrenin başında veya sonunda boşluk kullanmayın.');
+  const digest=crypto.createHash('sha256').update(text(req.body.code,'Kurtarma kodu',100).toLowerCase()).digest('hex');
+  const u=db.prepare("SELECT 1 FROM sqlite_master WHERE name='local_recovery'").get()&&
+    db.prepare('SELECT u.* FROM users u JOIN local_recovery r ON r.user_id=u.id WHERE lower(u.username)=lower(?) AND r.digest=? AND u.school_id=?').get(name,digest,req.boundSchool);
+  if(!u)fail(403,'Kullanıcı adı veya kurtarma kodu hatalı. Önceki sürüm için TXT klasörünü kontrol edin.');
+  const recovery=db.transaction(()=>{
+    db.prepare('UPDATE users SET password_hash=?,must_change_password=0 WHERE id=?').run(hashPassword(pass),u.id);
+    db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id);
+    req.user=userView(u);audit(req,'PASSWORD_RECOVERY','USER',u.id);
+    return installation.newRecovery(u.id);
+  })();
+  res.json({success:true,recovery});
+});
 // No unauthenticated role switching in distributed builds.
 router.all('/auth/switch-role',(_req,res)=>res.status(404).json({success:false,message:'Bu uç nokta kaldırıldı.'}));
 router.use((req,res,next)=>{ if(!req.user) return res.status(401).json({success:false,message:'Oturum açmanız gerekiyor.'}); if(req.user.must_change_password && !['/auth/me','/auth/password','/auth/logout'].includes(req.path)) return res.status(403).json({success:false,code:'PASSWORD_CHANGE_REQUIRED',message:'Devam etmek için geçici şifrenizi değiştirin.'}); next(); });
-router.use((req,res,next)=>{if(req.method==='GET'&&!['/auth/me','/attendance/current-context','/emergency/active','/notifications/inbox'].includes(req.path))res.once('finish',()=>{try{audit(req,'DATA_ACCESSED','API',null,`${req.method} ${req.path} HTTP ${res.statusCode}`);}catch(e){console.error('Erişim günlüğü yazılamadı:',e.message);}});next();});
+router.use((req,res,next)=>{if(req.method==='GET'&&!['/auth/me','/attendance/current-context','/emergency/active','/notifications/inbox','/school-lan/status','/school-lan/presence'].includes(req.path))res.once('finish',()=>{try{audit(req,'DATA_ACCESSED','API',null,`${req.method} ${req.path} HTTP ${res.statusCode}`);}catch(e){console.error('Erişim günlüğü yazılamadı:',e.message);}});next();});
 router.get('/auth/me',(req,res)=>res.json({success:true,user:req.user}));
-router.post('/auth/logout',(req,res)=>{db.prepare('DELETE FROM sessions WHERE token=?').run(req.sessionToken);setCookie(req,res,'',0);res.json({success:true});});
+router.post('/auth/logout',(req,res)=>{req.app.locals.schoolLan?.present?.(null);db.prepare('DELETE FROM sessions WHERE token=?').run(req.sessionToken);setCookie(req,res,'',0);res.json({success:true});});
 router.post('/auth/password',(req,res)=>{
   limit(req,`password:${req.ip}:${req.user.id}`);
   const u=db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id);
   if(!verifyPassword(req.body.currentPassword,u.password_hash)) fail(403,'Mevcut şifre hatalı.');
   const pass=password(req.body.newPassword);
+  if(pass.trim()!==pass)fail(400,'Şifrenin başında veya sonunda boşluk kullanmayın.');
   if(verifyPassword(pass,u.password_hash)) fail(400,'Yeni şifre mevcut şifreden farklı olmalıdır.');
   changeCredential(u.username,pass,()=>{db.prepare('UPDATE users SET password_hash=?,must_change_password=0 WHERE id=?').run(hashPassword(pass),u.id);db.prepare('DELETE FROM sessions WHERE user_id=? AND token<>?').run(u.id,req.sessionToken);});
   audit(req,'PASSWORD_CHANGED','USER',u.id);res.json({success:true,message:'Şifreniz değiştirildi.'});
@@ -162,7 +207,7 @@ router.post('/student-accounts',(req,res)=>{
 router.delete('/student-accounts/:userId/:studentId',(req,res)=>{admin(req);const s=db.prepare('SELECT * FROM students WHERE id=?').get(id(req.params.studentId));if(!s)fail(404,'Öğrenci bulunamadı.');schoolAccess(req,s.school_id);db.prepare('DELETE FROM student_accounts WHERE user_id=? AND student_id=?').run(id(req.params.userId),s.id);audit(req,'ACCOUNT_UNLINKED','STUDENT',s.id);res.json({success:true});});
 router.get('/classes',(req,res)=>res.json({success:true,classes:classesFor(req)}));
 router.post('/classes',(req,res)=>{
-  admin(req);const b=req.body;const sid=req.user.role==='admin'?req.user.school_id:id(b.school_id,'Okul');schoolAccess(req,sid);
+  classroom(req);const b=req.body;const sid=req.user.role!=='superadmin'?req.user.school_id:id(b.school_id,'Okul');schoolAccess(req,sid);
   const grade=id(b.grade_level,'Sınıf düzeyi');if(grade>12)fail(400,'Sınıf düzeyi 1–12 olmalıdır.');
   const section=text(b.section,'Şube',10).toLocaleUpperCase('tr-TR');const year=text(b.academic_year||config.academicYear(),'Eğitim yılı',9);if(!/^\d{4}-\d{4}$/.test(year)||Number(year.slice(5))!==Number(year.slice(0,4))+1)fail(400,'Eğitim yılı geçersiz.');
   if(db.prepare('SELECT id FROM classes WHERE school_id=? AND grade_level=? AND section=? AND academic_year=?').get(sid,grade,section,year))fail(409,'Bu sınıf zaten kayıtlı.');
@@ -201,7 +246,7 @@ router.get('/attendance/class-students/:classId',(req,res)=>{
   res.json({success:true,students,existingSession:session?{id:session.id,note:['parent','student'].includes(req.user.role)?'':session.note,saved_at_turkey_time:session.saved_at_turkey_time,saved_timestamp:session.saved_timestamp}:null,existingRecords:records});
 });
 router.get('/attendance/daily/:classId',(req,res)=>{
-  admin(req);const c=getClass(req,req.params.classId),date=req.query.date?isoDate(req.query.date):today(),current=studentRows(req,c.id);
+  classroom(req);const c=getClass(req,req.params.classId),date=req.query.date?isoDate(req.query.date):today(),current=studentRows(req,c.id);
   const former=db.prepare(`SELECT DISTINCT s.id,s.class_id,s.student_no,s.tc_masked,s.masked_name,s.masked_parent_name,s.masked_parent_email,s.masked_parent_phone,s.gender
     FROM students s JOIN attendance_records r ON r.student_id=s.id JOIN attendance_sessions a ON a.id=r.session_id WHERE a.class_id=? AND a.date=?`).all(c.id,date);
   const students=[...new Map([...current,...former].map(s=>[s.id,s])).values()].sort((a,b)=>String(a.student_no).localeCompare(String(b.student_no),'tr',{numeric:true}));
@@ -216,7 +261,7 @@ router.get('/attendance/daily/:classId',(req,res)=>{
 });
 function prepareAttendancePeriod(req,c,date,b){
   const period=id(b.period,'Ders saati');if(period>8)fail(400,'Ders saati 1–8 olmalıdır.');
-  if(req.user.role==='teacher'){
+  if(req.user.role==='teacher'&&!boardTeacher(req)){
     const p=periodsFor(c.school_id).find(p=>p.period===period);
     if(date!==today()||time()<p.start_time||time()>=p.end_time||!db.prepare('SELECT id FROM schedules WHERE teacher_id=? AND class_id=? AND day_of_week=? AND period=?').get(req.user.id,c.id,turkeyDay(),period))fail(403,'Yalnızca programınızdaki güncel dersin yoklamasını kaydedebilirsiniz.');
   }
@@ -257,22 +302,53 @@ router.post('/attendance/save',async(req,res)=>{
   staff(req);const b=req.body,c=getClass(req,b.classId,true),date=b.date?isoDate(b.date):today();if(date>today())fail(400,'Gelecek tarih için yoklama kaydedilemez.');
   const prepared=prepareAttendancePeriod(req,c,date,b),stamp=Date.now(),savedAt=nowText();
   const result=db.transaction(()=>saveAttendancePeriod(req,c,date,prepared,stamp,savedAt))();
+  req.app.locals.schoolLan?.tick?.();
   const report=await dailyReport(c,date);
   res.json({success:true,...result,savedAt,export:report,scheduledSendMinutes:30,message:`Yoklama kaydedildi. Gelmeyen: ${result.absentCount}. ${report?(report.success?'Günlük Excel raporu Masaüstü/Yoklamalar klasöründe güncellendi.':report.message):''} ${!(config.EMAIL_ENABLED||config.PUSH_ENABLED)?'Çevrimdışı okul sürümü: e-posta ve push kapalıdır.':date===today()?'Bildirimler 30 dakika sonra işlenir.':'Geçmiş kayıt için bildirim oluşturulmadı.'}`});
 });
 router.post('/attendance/save-batch',async(req,res)=>{
-  admin(req);const b=req.body,c=getClass(req,b.classId,true),date=b.date?isoDate(b.date):today();if(date>today())fail(400,'Gelecek tarih için yoklama kaydedilemez.');
+  classroom(req);const b=req.body,c=getClass(req,b.classId,true),date=b.date?isoDate(b.date):today();if(date>today())fail(400,'Gelecek tarih için yoklama kaydedilemez.');
   if(!Array.isArray(b.periods)||b.periods.length<1||b.periods.length>8)fail(400,'Bir veya daha fazla ders saati seçin.');
   const prepared=b.periods.map(item=>prepareAttendancePeriod(req,c,date,item||{}));
   if(new Set(prepared.map(item=>item.period)).size!==prepared.length)fail(400,'Aynı ders saati birden fazla kez seçilemez.');
   const stamp=Date.now(),savedAt=nowText();
   const periods=db.transaction(()=>prepared.map(item=>saveAttendancePeriod(req,c,date,item,stamp,savedAt)))();
+  req.app.locals.schoolLan?.tick?.();
   const report=await dailyReport(c,date);
   res.json({success:true,periods,savedAt,export:report,message:`${periods.length} ders saati kaydedildi. ${report?(report.success?'Günlük Excel raporu Masaüstü/Yoklamalar klasöründe güncellendi.':report.message):''}`});
+});
+router.post('/school-lan/profile',(req,res)=>{
+  admin(req);
+  const locals=req.app.locals;
+  if(locals.schoolLan||locals.schoolLanError||!locals.startAutomatic)fail(409,'Mevcut ağ ayarlarını kontrol edin.');
+  require('../installation').selectDevice(req.user,req.body.deviceRole);
+  locals.startAutomatic();
+  res.json({success:true});
+});
+router.post('/school-lan/presence',(req,res)=>{
+  staff(req);
+  req.app.locals.schoolLan?.present?.(req.user.username);
+  res.json({success:true});
+});
+router.post(['/school-lan/approve','/school-lan/remove'],(req,res)=>{
+  staff(req);
+  const cfg=req.app.locals.schoolLan;
+  if(!cfg?.automatic||!cfg.approve)fail(409,'Otomatik ağ etkin değil.');
+  if(!boardTeacher(req))admin(req);
+  if(typeof req.body.id!=='string'||!/^[\w-]{43}$/.test(req.body.id))fail(400,'Cihaz kimliği geçersiz.');
+  if(req.path.split('/').at(-1)==='approve')cfg.approve(req.body.id,req.body.code);
+  else cfg.remove(req.body.id);
+  audit(req,'LAN_'+req.path.split('/').at(-1).toUpperCase(),'DEVICE',null,req.body.id);
+  res.json({success:true});
 });
 router.get('/school-lan/status',(req,res)=>{
   staff(req);
   const cfg=req.app.locals.schoolLan;
+  if(cfg?.automatic){
+    if(!boardTeacher(req))admin(req);
+    if(cfg.status)return res.json(cfg.status());
+    return res.json({mode:'off',configurationError:true});
+  }
   if(cfg?.mode==='board'){
     const {count}=db.prepare('SELECT COUNT(*) AS count FROM lan_outbox WHERE sent=0').get();
     const {errors}=db.prepare("SELECT COUNT(*) AS errors FROM lan_outbox WHERE sent=0 AND error IN ('Çakışma','Eşleştirme reddedildi','Yerel listeyi kontrol edin')").get();
@@ -284,13 +360,18 @@ function requireLanReceiver(req){
   admin(req);
   if(req.app.locals.schoolLan?.mode!=='receiver')fail(404,'Okul ağı alıcısı ayarlanmamış.');
 }
-router.get('/school-lan/day',(req,res)=>{
+async function lanRows(req,date){
+  const cfg=req.app.locals.schoolLan;
+  if(cfg.automatic&&!cfg.day)fail(503,'Okul ağı başlatılamadı.');
+  return cfg.automatic?cfg.day(date):require('../schoolLan').listDay(db,date);
+}
+router.get('/school-lan/day',async(req,res)=>{
   requireLanReceiver(req);
-  res.json({rows:require('../schoolLan').listDay(db,isoDate(req.query.date))});
+  res.json({rows:await lanRows(req,isoDate(req.query.date))});
 });
 router.get('/school-lan/export',async(req,res)=>{
   requireLanReceiver(req);
-  const date=isoDate(req.query.date),book=require('../schoolLan').report(db,date);
+  const date=isoDate(req.query.date),book=require('../schoolLan').report(db,date,await lanRows(req,date));
   res.attachment(`VarYok-Okul-Agi-${date}.xlsx`);
   res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.set('Cache-Control','no-store').send(Buffer.from(await book.xlsx.writeBuffer()));
@@ -318,7 +399,7 @@ router.get('/attendance/export',async(req,res)=>{
 });
 router.get('/students',(req,res)=>{let students=[];for(const c of classesFor(req))if(!req.query.classId||Number(req.query.classId)===c.id)students.push(...studentRows(req,c.id).map(s=>({...s,class_name:c.name})));res.json({success:true,students});});
 router.post('/students',(req,res)=>{
-  admin(req);const b=req.body,c=getClass(req,b.class_id,true),tc=text(b.tc,'T.C. kimlik',11,true);if(tc&&!/^\d{11}$/.test(tc))fail(400,'Kimlik numarası 11 rakam olmalıdır.');const name=text(b.full_name,'Ad soyad',150),parent=text(b.parent_name,'Veli adı',150,true),mail=email(b.parent_email,true),phone=text(b.parent_phone,'Telefon',30,true),gender=b.gender||null;if(gender&&!['K','E'].includes(gender))fail(400,'Cinsiyet K veya E olmalıdır.');
+  classroom(req);const b=req.body,c=getClass(req,b.class_id,true),tc=text(b.tc,'T.C. kimlik',11,true);if(tc&&!/^\d{11}$/.test(tc))fail(400,'Kimlik numarası 11 rakam olmalıdır.');const name=text(b.full_name,'Ad soyad',150),parent=text(b.parent_name,'Veli adı',150,true),mail=email(b.parent_email,true),phone=text(b.parent_phone,'Telefon',30,true),gender=b.gender||null;if(gender&&!['K','E'].includes(gender))fail(400,'Cinsiyet K veya E olmalıdır.');
   const r=db.prepare('INSERT INTO students(school_id,class_id,student_no,encrypted_tc,tc_masked,full_name,masked_name,parent_name,masked_parent_name,parent_email,masked_parent_email,parent_phone,masked_parent_phone,gender,created_at,encrypted_personal_data) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(c.school_id,c.id,text(b.student_no,'Okul numarası',30),encryptSensitiveData(tc)||'',maskTC(tc),'',maskFullName(name),'',maskParentName(parent),'',maskEmail(mail),'',maskPhone(phone),gender,nowText(),protectPersonal({full_name:name,parent_name:parent,parent_email:mail,parent_phone:phone}));audit(req,'STUDENT_CREATED','STUDENT',Number(r.lastInsertRowid));res.status(201).json({success:true,message:'Öğrenci kaydedildi.'});
 });
 router.post('/kvkk/reveal',(req,res)=>{
@@ -326,9 +407,9 @@ router.post('/kvkk/reveal',(req,res)=>{
   const reason=text(req.body.reason,'Erişim gerekçesi',500),s=db.prepare('SELECT * FROM students WHERE id=?').get(id(req.body.studentId));if(!s)fail(404,'Öğrenci bulunamadı.');schoolAccess(req,s.school_id);audit(req,'FULL_RECORD_VIEWED','STUDENT',s.id,reason);res.json({success:true,auditRecorded:true,revealedData:{student_id:s.id,student_no:s.student_no,real_full_name:personalData(s).full_name,real_tc:decryptSensitiveData(s.encrypted_tc)||'',real_parent_name:personalData(s).parent_name,real_parent_phone:personalData(s).parent_phone,real_parent_email:personalData(s).parent_email}});
 });
 router.post('/e-okul/import-demo-roster',(_req,res)=>res.status(410).json({success:false,message:'Örnek kayıt ekleme kaldırıldı. Gerçek dosya yükleyin.'}));
-router.get('/e-okul/download-template',async(req,res)=>{admin(req);res.attachment(req.query.kind==='schedule'?'ders-programi.xlsx':'ogrenci-listesi.xlsx');res.send(req.query.kind==='schedule'?await createScheduleTemplate():await createEOkulTemplateWorkbook());});
+router.get('/e-okul/download-template',async(req,res)=>{classroom(req);if(boardTeacher(req)&&req.query.kind==='schedule')fail(403,'Yalnızca öğrenci listesi yükleyebilirsiniz.');res.attachment(req.query.kind==='schedule'?'ders-programi.xlsx':'ogrenci-listesi.xlsx');res.send(req.query.kind==='schedule'?await createScheduleTemplate():await createEOkulTemplateWorkbook());});
 router.post('/e-okul/import',express.raw({type:['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','text/csv','application/octet-stream'],limit:'5mb'}),async(req,res)=>{
-  admin(req);const c=getClass(req,req.query.classId,true);if(!Buffer.isBuffer(req.body)||!req.body.length)fail(400,'XLSX veya UTF-8 CSV dosyası yükleyin.');let filename;try{filename=decodeURIComponent(req.get('x-file-name')||'liste.xlsx');}catch{fail(400,'Dosya adı geçersiz.');}const name=text(filename,'Dosya adı',200);if(!/\.(xlsx|csv)$/i.test(name))fail(400,'Yalnızca XLSX veya CSV desteklenir.');const result=await (req.query.kind==='schedule'?parseSchedule:parseEOkulStudentList)(req.body,c.id,req.user.id,req.user.full_name,name);res.json({success:true,...result,message:`${result.count} kayıt işlendi.`});
+  classroom(req);if(boardTeacher(req)&&req.query.kind==='schedule')fail(403,'Yalnızca öğrenci listesi yükleyebilirsiniz.');const c=getClass(req,req.query.classId,true);if(!Buffer.isBuffer(req.body)||!req.body.length)fail(400,'XLSX veya UTF-8 CSV dosyası yükleyin.');let filename;try{filename=decodeURIComponent(req.get('x-file-name')||'liste.xlsx');}catch{fail(400,'Dosya adı geçersiz.');}const name=text(filename,'Dosya adı',200);if(!/\.(xlsx|csv)$/i.test(name))fail(400,'Yalnızca XLSX veya CSV desteklenir.');const result=await (req.query.kind==='schedule'?parseSchedule:parseEOkulStudentList)(req.body,c.id,req.user.id,req.user.full_name,name);res.json({success:true,...result,message:`${result.count} kayıt işlendi.`});
 });
 router.get('/homework',(req,res)=>{const allowed=new Set(classesFor(req).map(c=>c.id));res.json({success:true,homeworks:db.prepare('SELECT h.*,c.name AS class_name,u.full_name AS teacher_name FROM homeworks h JOIN classes c ON c.id=h.class_id JOIN users u ON u.id=h.teacher_id ORDER BY h.id DESC').all().filter(h=>allowed.has(h.class_id))});});
 router.post('/homework',(req,res)=>{staff(req);const b=req.body,c=getClass(req,b.classId,true);db.prepare('INSERT INTO homeworks(teacher_id,class_id,subject,title,description,due_date,created_at) VALUES(?,?,?,?,?,?,?)').run(req.user.id,c.id,text(b.subject||'Genel','Ders',100),text(b.title,'Başlık',200),text(b.description,'Açıklama',5000,true),isoDate(b.dueDate),nowText());audit(req,'HOMEWORK_CREATED','CLASS',c.id);res.status(201).json({success:true,message:'Ödev eklendi.'});});
@@ -357,5 +438,5 @@ router.post('/push/subscribe',(req,res)=>{saveSubscription(req.user.id,req.body)
 router.post('/push/unsubscribe',(req,res)=>{removeSubscription(req.user.id,req.body.endpoint);res.json({success:true});});
 router.get('/notifications/inbox',(req,res)=>res.json({success:true,notifications:db.prepare('SELECT * FROM user_notifications WHERE user_id=? ORDER BY id DESC LIMIT 100').all(req.user.id)}));
 router.post('/notifications/broadcast',async(req,res)=>{admin(req);const sid=req.user.role==='superadmin'?id(req.body.schoolId):req.user.school_id;schoolAccess(req,sid);const title=text(req.body.title,'Başlık',150),body=text(req.body.message,'Mesaj',1000);const result=await notifyUsers(db.prepare('SELECT id FROM users WHERE school_id=?').all(sid).map(u=>u.id),title,body);audit(req,'INSTANT_NOTIFICATION','SCHOOL',sid);res.json({success:true,result,message:config.PUSH_ENABLED?'Bildirim merkezine kaydedildi; izinli cihazlara push gönderimi denendi.':'Bildirim okul içindeki bildirim merkezine kaydedildi. E-posta ve push kapalıdır.'});});
-router.get('/settings/status',(req,res)=>{admin(req);res.json({success:true,mail:mailStatus(),deviceApprovalRequired:config.REQUIRE_DEVICE_APPROVAL,version:'1.3.3',features:{email:config.EMAIL_ENABLED,push:config.PUSH_ENABLED},deployment:config.APP_MODE});});
+router.get('/settings/status',(req,res)=>{admin(req);res.json({success:true,mail:mailStatus(),deviceApprovalRequired:config.REQUIRE_DEVICE_APPROVAL,version:'1.4.0',features:{email:config.EMAIL_ENABLED,push:config.PUSH_ENABLED},deployment:config.APP_MODE});});
 module.exports = router;

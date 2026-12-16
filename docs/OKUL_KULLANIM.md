@@ -1,10 +1,40 @@
-# VarYok okul kullanım kılavuzu
+# VarYok 1.4 · Okul ağı kullanım kılavuzu
 
-Bu kılavuz Windows yerel masaüstü deneme sürümü içindir. Gerçek öğrenci verileriyle kullanmadan önce kurumun yetki, güvenlik ve KVKK değerlendirmesi tamamlanmalıdır. Her bilgisayardaki kayıtlar ayrıdır; okulun diğer bilgisayarlarıyla otomatik eşitleme yapılmaz.
+Önce bir tahta ve bir idare bilgisayarında örnek öğrencilerle deneyin. Gerçek kayıtlar için kurumun yetki, veri güvenliği, saklama ve KVKK değerlendirmelerini tamamlayın. Bu pilotun okulun resmî kayıt yükümlülüklerini karşıladığını varsaymayın.
 
-## Hızlı başlangıç: tek bilgisayarda yoklama
+## İlk bağlantı
 
-1. VarYok'u okulun belirlediği bilgisayarda açın. İlk açılışta bir kullanıcı adı ve şifre oluşturun, ardından giriş yapın.
+1. Tüm cihazlara aynı 1.4 pilotunu kurun. Pardus ETAP 23 için amd64 DEB, Windows için x64 kurulum EXE dosyasını kullanın. İnternet, harici sunucu, sabit IP adresi veya sertifika dosyası gerekmez.
+2. Bir bilgisayarda **İdareci · Ana bilgisayar** seçin. Bu cihaz okulun ortak arşivini tutar. VarYok'u açık bırakın. **İdareci · Ek bilgisayar** seçeneğiyle en fazla iki bilgisayarı bu arşive bağlayabilirsiniz. Başka bir ana idare kurarsanız ayrı bir arşiv oluşur.
+3. Her tahtada **Öğretmen · Sınıf tahtası** seçin. Her kullanıcı kendi hesabıyla giriş yapar. Tahtadaki kullanıcı adı ile idaredeki kullanıcı adı farklı olabilir.
+4. **Yoklama Al → Okul ağı → Bulunan cihazlar** bölümünde iki ekrandaki sekiz karakteri karşılaştırın. Aynıysa iki tarafta da **Bu cihazı onayla** düğmesine basın. Yazmanız gereken bir kod yoktur. Her tahtayı ve ek idareyi yalnız ilk seferde onaylayın. Tanımadığınız istekleri reddedin veya yanıtlamayın.
+5. Tahtada **Ana idareye bağlı**, idarede **Aktif istemciler** altında öğretmenin kullanıcı adı ve tahta görünmelidir. Girişten sonra birkaç saniye bekleyin. Uygulama kapatılırsa veya kullanıcı çıkarsa çevrimiçi durumu kısa süre sonra değişir. Listede görünmek bütün derslerin ulaştığını göstermez.
+6. Tahtada **Okul / sınıf kurulumu** ile şubeyi oluşturun. Her tahtaya kendi sınıf listesini yükleyin. Okul numaraları sayısal olmalı, eğitim yılı seçilen günle uyuşmalıdır. Aynı eğitim yılında bir şubeyi tek tahtadan gönderin. Birden fazla öğretmen aynı tahtadan kayıt yapabilir.
+
+## Ara rapor ve gün sonu
+
+1. Tahtada birinci derste bir öğrenciyi **Gelmedi** işaretleyip kaydedin. İdarede tarihi seçip **Toplu yoklamayı görüntüle** düğmesine basın. Rapor, o ana dek ana idareye ulaşan kayıtların görüntüsüdür.
+2. Aynı öğrenciyi dördüncü saatte **Geldi** olarak kaydedin. Rapora tekrar bakın. İlk saat **Gelmedi**, dördüncü saat **Geldi** kalmalıdır. Boş derslerdeki **Kayıt yok** ifadesi devamsızlık sayılmaz. Düzeltme sadece ilgili dersin son halini günceller.
+3. Gün içinde veya gün sonunda **Tüm sınıfları Excel indir** ile güncel tabloyu tek dosyada alın. Rapor almak kuyruğu veya arşivi silmez. Daha önce indirilen dosya kendiliğinden güncellenmez. Sınıf, okul numarası ve sekiz ders durumu yer alır. Öğrenci adı, veli bilgisi ve ders notları tahtada kalır.
+4. Eksik kayıt varsa tahtada bekleyen ders sayısına ve idarede aktif istemcilere bakın. İdare kapalıysa dersler tahtada saklanır. İki uygulamayı da açıp bağlantı kurulduğunda aktarımın bitmesini bekleyin. Sonra yeniden rapor alın. O gün hiç gönderim yapmamış bir sınıf raporda görünmeyebilir. Gün sonunda şube ve dersleri programla karşılaştırın.
+
+## Mevcut kurulum ve hesaplar
+
+- Güncellemeden önce yedek alın. Eski kullanıcıyla giriş yapın, **Yoklama Al** ekranında cihazın görevini seçip **Profili kaydet** düğmesine basın. Tahta olarak devam ederseniz bu cihazın yerel idarecileri öğretmen olur. Önceki kayıtlar yerelde korunur. Yeni kayıtlar ve yeni kaydedilen düzeltmeler gönderilir. Eski arşiv otomatik paylaşılmaz.
+- İlk pilotun elle hazırlanmış okul-agi.json ayarları mevcutsa eski bağlantı yöntemi önceliklidir. Böyle bir kurulumda mevcut arşivi ve bekleyen aktarımları koruyarak ayrı geçiş planlayın.
+- **Yeni kullanıcı oluştur** düğmesi önce bu bilgisayarın ilk hesabıyla veya bir idareciyle doğrulama ister. Tahtada yalnız öğretmen eklenebilir. Giriş bilgileri diğer bilgisayarlara kopyalanmaz. Tahta öğretmenleri o cihazdaki tüm yerel sınıfları yönetebilir. Tahta başından ayrılırken çıkış yapın.
+- **Mevcut kullanıcıyla devam et** ile önceki hesabınızı açabilirsiniz. Aynı işletim sistemi hesabındaki kurulum güncellemeleri kullanıcı verilerini korur.
+
+## Bağlantı sorunu
+
+- Bulunan cihaz yoksa iki cihazdaki sürümü, seçilen görevi ve uygulamaların açık olduğunu kontrol edin. Aynı TTVPN bağlantısı tek başına yeterli olmayabilir. Okul ağı yerel IPv4 yayınlarına ve cihazlar arası bağlantılara izin vermelidir. VarYok, keşif için UDP 48743, şifreli aktarım için TCP 48743 kullanır. Güvenlik duvarını kapatmayın ve internete port açmayın. Kurum kısıtlamasını ağ sorumlusuyla değerlendirin.
+- Her iki tarafta kod görülüyor ama aktarım yoksa iki tarafta da onay verildiğini kontrol edin. Çakışma varsa aynı sınıfın başka bir tahtada tanımlı olup olmadığına bakın. Kayıtları veya kullanıcı profilini silmeyin.
+- Ek idare raporu ana bilgisayardan okur. Ana bilgisayar kapalıyken rapor almak için önce ana bilgisayarda VarYok'u açın. **Erişimi kaldır** cihazı yetkisiz hale getirir. Önceki kayıtlar ve şubenin kaynak kimliği korunur.
+- Yedekler cihaz kimliğini de içerir. Aynı yedeği birden fazla tahtaya çoğaltmayın. Uygulama kullanıcı adı, tahta kimliği, sınıf bilgileri ve bekleyen ders sayısını yetkili idareye iletir. Kayıtlı şifreler ağdan gönderilmez.
+
+## Tek bilgisayarda yerel yoklama
+
+1. VarYok'u okulun belirlediği bilgisayarda açın. İlk açılışta ana idare profilini seçip bir kullanıcı adı ve şifre oluşturun, ardından giriş yapın.
 2. **Okul / sınıf kurulumu → Okul / sınıf** bölümünde sınıfları ve şubelerini oluşturun. Her sınıf için eğitim yılını kontrol edin.
 3. **Öğrenci ekle** bölümünden öğrencileri tek tek ekleyin veya **e-Okul İçe Aktar** bölümündeki şablonla sınıf listelerini yükleyin.
 4. **Yoklama Al** bölümünde sınıfı ve tarihi seçin; yoklama alınacak ders saatlerini tikleyin. Her öğrencinin her ders için durumunu ayrı işaretleyin ve **Seçili derslerin yoklamasını kaydet** düğmesine basın.
@@ -20,18 +50,11 @@ Bu kılavuz Windows yerel masaüstü deneme sürümü içindir. Gerçek öğrenc
 - Okulunuzun hangi bilgisayarda çalışacağını ve kayıtların kimler tarafından görülebileceğini önceden belirleyin. İki bilgisayara kurmak verileri otomatik birleştirmez.
 - Bu sürüm resmî e-Okul kaydının yerine geçtiği varsayılarak kullanılmamalıdır; mevcut resmî iş akışına ilişkin kararı ilgili kurum verir.
 
-## İlk açılış
-
-1. Windows için doğrulanmış kurulum veya taşınabilir EXE yayımlandığında dosyayı açın. Kurulum seçeneği kullanılıyorsa ekrandaki adımları izleyin.
-2. İlk ekranda kullanıcı adı ve en az 12 karakterlik şifre oluşturun. Şifreyi tekrar yazın ve **Hesabı oluştur** seçeneğine basın.
-3. Hesap bu bilgisayara ait okul idarecisi olarak oluşturulur. Kurulum talebi veya yetki dosyası gerekmez.
-4. Giriş bilgilerini kullanarak uygulamaya girin. Kullanıcı adı ve şifre Belgeler/VarYok altındaki TXT dosyasına da yazılır.
-
-**Güvenlik:** TXT dosyasını açabilen biri şifrenizi okuyabilir. Bilgisayar hesabınızı kilitleyin ve dosyanın erişimini sınırlayın. Şifrenizi paylaşırsanız bu kişinin hesabınızla yapabileceği işlemleri de paylaşmış olursunuz. Uygulama kişisel veri güvenliğine ilişkin kurumsal yükümlülüklerin yerine geçtiğini garanti etmez.
-
 ## Şifremi unuttum
 
-Giriş ekranında **Şifremi unuttum** düğmesini seçin. Bilgisayardaki Belgeler/VarYok klasörünün ilgili alt klasörü açılır; uygun TXT dosyasını açıp kullanıcı adınızı ve şifrenizi görebilirsiniz. Klasör otomatik açılmazsa Windows Dosya Gezgini üzerinden Belgeler/VarYok konumuna gidin. Şifre değiştirildiğinde ilgili TXT güncellenir. TXT dosyasını silmek veritabanını silmez ama bu basit hatırlatma yöntemini kullanamazsınız; yöneticinin şifre sıfırlama yetkisi ilgili hesaplarla sınırlıdır.
+Yeni profil oluşturunca gösterilen kişisel kurtarma kodunu güvenli bir yerde saklayın. Giriş ekranında **Şifremi unuttum** seçeneğini açıp kullanıcı adınızı, kurtarma kodunuzu ve yeni şifrenizi yazın. Şifre sıfırlandığında önceki kod geçersiz olur. Yeni kodu kaydedin. Kodu ortak tahtada bırakmayın.
+
+Eski sürümün **TXT klasörünü aç** seçeneği eski giriş dosyalarına erişim sağlar. Geçişten sonra bu dosyalar güncellenmez. Eski şifrenizi değiştirin ve eski dosyaları koruyun. Yeni ağ profillerinde parolalar okunabilir TXT dosyasına yazılmaz.
 
 ## Sınıfları ve öğrencileri hazırlama
 
@@ -43,9 +66,9 @@ Giriş ekranında **Şifremi unuttum** düğmesini seçin. Bilgisayardaki Belgel
 
 ## Ek kullanıcılar ve personel: isteğe bağlı
 
-İlk hesapla tüm sınıfların yoklaması alınabilir. Gerçekten ayrı hesap gerektiren durumlarda **Ek kullanıcılar (isteğe bağlı)** bölümünden uygun rolde kullanıcı oluşturabilirsiniz. Yönetici tarafından verilen geçici şifrenin ilk girişte değiştirilmesi istenir. Hesap açılması ve şifre değiştirme işlemleri aynı bilgisayarın yerel veritabanını etkiler; başka bir bilgisayarda otomatik hesap açmaz. Bir öğretmen hesabıyla yoklama alınacaksa bu öğretmenin güncel dersi **Okul / sınıf kurulumu → Ders programı (isteğe bağlı)** bölümünde tanımlanmalıdır. Veli veya öğrenci hesabının ilgili kayıtları görmesi için **Okul / sınıf kurulumu → Hesap eşleştirme (isteğe bağlı)** bölümünde doğru öğrenciye bağlanması gerekir.
+İlk hesapla tüm sınıfların yoklaması alınabilir. Gerçekten ayrı hesap gerektiren durumlarda **Ek kullanıcılar (isteğe bağlı)** bölümünden uygun rolde kullanıcı oluşturabilirsiniz. Yönetici tarafından verilen geçici şifrenin ilk girişte değiştirilmesi istenir. Hesap açılması ve şifre değiştirme işlemleri aynı bilgisayarın yerel veritabanını etkiler; başka bir bilgisayarda otomatik hesap açmaz. Tahta profili dışındaki eski program kısıtlı öğretmen hesabıyla yoklama alınacaksa bu öğretmenin güncel dersi **Okul / sınıf kurulumu → Ders programı (isteğe bağlı)** bölümünde tanımlanmalıdır. Veli veya öğrenci hesabının ilgili kayıtları görmesi için **Okul / sınıf kurulumu → Hesap eşleştirme (isteğe bağlı)** bölümünde doğru öğrenciye bağlanması gerekir.
 
-Her hesap için oluşturulan TXT aynı Windows kullanıcısının Belgeler/VarYok dizinindedir. Bu klasörün ortak Windows oturumunda aynı oturumu kullanan diğer kişilerce okunabileceğini dikkate alın.
+Eski sürümde oluşturulan TXT aynı Windows kullanıcısının Belgeler/VarYok dizinindedir. Bu klasörün ortak Windows oturumunda aynı oturumu kullanan diğer kişilerce okunabileceğini dikkate alın.
 
 ## Yoklama alma ve rapor
 
@@ -81,7 +104,7 @@ VarYok SMS, telefon araması, push veya haricî sirene otomatik komut göndermez
 - **Bildirimler** uygulama içi kayıtları gösterir. Bu sürümde e-posta ve push gönderimi kapalıdır.
 - **Acil Durum** uyarısı ve sesi uygulamanın açık olduğu bilgisayardadır; SMS, telefon araması, haricî siren veya dış bildirim göndermez.
 - **KVKK Öğrenci & Veli Paneli** maskeli bilgileri gösterir. Yetkili tam bilgiyi görüntülemeye çalıştığında şifre ve gerekçe istenen işlemler günlüğe kaydedilir. Windows dosya sistemi üzerinden yapılan her erişimin uygulama tarafından kaydedildiği varsayılmamalıdır.
-- **Hesabım** üzerinden şifre değiştirilir. TXT dosyası da güncellenir.
+- **Hesabım** üzerinden şifre değiştirilir. Yeni ağ profillerinde eski TXT dosyaları güncellenmez.
 
 ## Yedek ve geri yükleme
 
@@ -100,7 +123,7 @@ Okul, öğrencileri ve velileri kendi işlemine uygun aydınlatma metniyle bilgi
 ## Sorun giderme
 
 - **Uygulama açılmıyor:** Windows 10/11 x64 kullandığınızı ve indirdiğiniz paketin tamamlandığını kontrol edin. Hata sürerse `%APPDATA%/VarYok/okul-verileri/dersteyim.log` dosyasını inceleyin. Günlükleri paylaşmadan önce içinde kişisel veri olup olmadığını kontrol edin.
-- **Yanlış kullanıcı adı veya şifre:** Doğru Windows hesabında Belgeler/VarYok içindeki TXT dosyasını kontrol edin. Çok sayıda hatalı denemeden sonra 15 dakika beklemeniz gerekebilir.
+- **Yanlış kullanıcı adı veya şifre:** Kişisel kurtarma kodunuzu kullanın. Çok sayıda hatalı denemeden sonra 15 dakika beklemeniz gerekebilir.
 - **Sınıf görünmüyor:** İdareci olarak sınıf ve öğrenci kayıtlarını; öğretmen olarak ders programını, dersi ve okulun ders saatlerini kontrol edin.
 - **Excel oluşmadı:** Masaüstü konumunun erişilebilir ve yazılabilir olduğundan emin olun; dosya açıksa kapatıp yoklamayı kontrol ederek tekrar deneyin. Hata mesajında veritabanı kaydının durumu ayrıca belirtilir.
 - **Pencereyi kapatırken uyarı çıkıyor:** Kaydedilmemiş yoklamayı korumak için **Düzenlemeye dön** seçeneğiyle geri dönüp kaydedin. Değişiklikleri gözden çıkarıyorsanız **Kaydetmeden çık** seçeneğiyle pencereyi kapatın.

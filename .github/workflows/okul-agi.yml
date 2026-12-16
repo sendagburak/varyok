@@ -1,0 +1,149 @@
+name: VarYok 1.4 okul ağı pilotu
+on:
+  push:
+    branches: [gelistirme/otomatik-okul-agi]
+permissions:
+  contents: read
+concurrency:
+  group: varyok-automatic-lan
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+      - name: Sunucu bağımlılıkları
+        run: npm ci --omit=dev --no-audit --no-fund
+      - name: Arayüz bağımlılıkları
+        run: npm ci --prefix client --no-audit --no-fund
+      - name: Sentetik TLS testi için OpenSSL yolu
+        shell: pwsh
+        run: |
+          if (-not (Get-Command openssl -ErrorAction SilentlyContinue)) {
+            "$env:ProgramFiles\Git\usr\bin" >> $env:GITHUB_PATH
+          }
+      - name: Test ve arayüz derleme
+        run: |
+          npm run build
+          npm test
+      - name: Node çalışma ortamını pakete ekle
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force bin | Out-Null
+          Copy-Item (Get-Command node.exe).Source bin/node.exe
+      - name: Masaüstü bağımlılıkları
+        run: npm ci --prefix desktop --no-audit --no-fund
+      - name: Electron penceresini ve kaydedilmemiş değişiklik uyarısını test et
+        run: node scripts/windows-electron-close-smoke.cjs
+      - name: Windows kurulum ve taşınabilir EXE
+        run: npm --prefix desktop run dist
+      - name: Paketlenmiş EXE ile örnek kurulum ve yoklama testi
+        run: node scripts/windows-package-smoke.cjs dist_installer/win-unpacked/VarYok.exe --verify-close
+      - name: Taşınabilir EXE ile örnek kurulum ve yoklama testi
+        run: node scripts/windows-package-smoke.cjs dist_installer/VarYok-Tasinabilir-1.4.0-x64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VarYok-Windows-x64
+          path: dist_installer/*.exe
+          if-no-files-found: error
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - run: npm ci --prefix client --no-audit --no-fund
+      - run: npm run verify
+      - name: Node çalışma ortamını ekle
+        run: install -Dm755 "$(command -v node)" bin/node
+      - run: npm ci --prefix desktop --no-audit --no-fund
+      - run: npm --prefix desktop run dist:etap
+      - run: |
+          node scripts/linux-package-smoke.cjs dist_installer/*.deb
+          dpkg-deb -f dist_installer/*.deb Version | grep -Fx '1.4.0-2'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VarYok-ETAP23-amd64
+          path: dist_installer/*.deb
+          if-no-files-found: error
+
+  gnome:
+    name: Pardus 23 GNOME ${{ matrix.oturum }}
+    needs: linux
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        oturum: [gnome-x11, gnome-wayland]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: VarYok-ETAP23-amd64
+          path: input
+      - name: Kurulu uygulamanın gerçek masaüstü görünümü ve Excel testi
+        run: |
+          mkdir -p kanit
+          docker pull pardus/yirmiuc@sha256:9bbe80637aea11b0698244324ee15ee9835c727922ae97bd8c2ef8a3cbcf8796
+          docker run --rm --shm-size=1g -e OTURUM=${{ matrix.oturum }} -v "$PWD:/work" pardus/yirmiuc@sha256:9bbe80637aea11b0698244324ee15ee9835c727922ae97bd8c2ef8a3cbcf8796 bash -eu -o pipefail -c '
+            cd /work
+            export DEBIAN_FRONTEND=noninteractive TZ=Europe/Istanbul
+            apt-get -o Acquire::Retries=2 update
+            apt-get -o Acquire::Retries=2 install -y --no-install-recommends xvfb xauth dbus-x11 fonts-dejavu-core openssl /work/input/*.deb gnome-shell gnome-session-bin xwayland x11-utils wayland-utils desktop-file-utils locales at-spi2-core x11-apps imagemagick xdotool tesseract-ocr tesseract-ocr-tur
+            localedef -i tr_TR -f UTF-8 tr_TR.UTF-8
+            mkdir -p /run/dbus
+            if [ -d /run/systemd/seats ]; then rmdir /run/systemd/seats; fi
+            dbus-daemon --system --fork
+            gnome-shell --version | tee /work/kanit/gnome-surumu.txt
+            desktop-file-validate /usr/share/applications/varyok-desktop.desktop
+            grep -Eq "^ID=pardus$" /etc/os-release
+            cat /etc/os-release > /work/kanit/pardus-surumu.txt
+            dpkg-query -W varyok-desktop | tee /work/kanit/kurulan-paket.txt
+            sha256sum /work/input/*.deb > /work/kanit/paket-ozeti.txt
+            appdir="$(dirname "$(find /opt -name app.asar -print -quit)")/.."
+            useradd -m -s /bin/bash test-ui
+            chown test-ui /work/kanit
+            runuser -u test-ui -- xvfb-run -a -s "-screen 0 1600x1100x24 +extension GLX" dbus-run-session -- bash /work/scripts/pardus-desktop-session.sh "$OTURUM" "$appdir" /work/kanit | tee /work/kanit/test-sonucu.txt
+          '
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: VarYok-Pardus23-${{ matrix.oturum }}
+          path: kanit
+          if-no-files-found: error
+  publish:
+    needs: [build, linux, gnome]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: VarYok-Windows-x64
+          path: release
+      - uses: actions/download-artifact@v4
+        with:
+          name: VarYok-ETAP23-amd64
+          path: release
+      - name: Testleri geçen paketleri ayrı bir pilot sürüm olarak yayımla
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v1.4.0-okul-agi-pilot.1
+        run: |
+          set -euo pipefail
+          cd release
+          test -s VarYok-Kurulum-1.4.0-x64.exe
+          test -s VarYok-Tasinabilir-1.4.0-x64.exe
+          test "$(dpkg-deb -f ./*.deb Version)" = 1.4.0-2
+          sha256sum *.deb *.exe > SHA256SUMS.txt
+          gh release create "$TAG" ./*.deb ./*.exe SHA256SUMS.txt --target "$GITHUB_SHA" --prerelease --title "VarYok 1.4.0 · Otomatik okul ağı pilotu" --notes "Tüm cihazlarda bu sürümü kullanın. Bir ana idare ve en fazla iki ek idare seçin. Tahtalarda öğretmen profiliyle giriş yapın. İlk bağlantıda iki ekrandaki aynı kodu onaylayın. Ana idare açıkken ulaşan dersleri gün içinde tekrar tekrar Excel olarak alabilirsiniz. Gerçek FATİH ağı ve fiziksel ETAP tahta kabulü yapılmadı. Önce yedek alın ve örnek verilerle deneyin. [Kurulum ve sınırlar](https://github.com/$GH_REPO/blob/$GITHUB_SHA/docs/OKUL_KULLANIM.md)"

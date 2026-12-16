@@ -14,9 +14,11 @@ import SchoolRecovery from './SchoolRecovery';
 import Guide from './Guide';
 import DailyAttendance from './DailyAttendance';
 import SchoolLan from './SchoolLan';
+import SchoolSetup from './SchoolSetup';
 import {createEmergencySound} from './emergencySound';
 
 export default function App({deployment}) {
+  const [adding,setAdding]=useState(false);
   const schoolMode=deployment?.mode==='school';
   // Theme state
   const [theme, setTheme] = useState(() => localStorage.getItem('eyoklama_theme') || 'light');
@@ -697,6 +699,13 @@ export default function App({deployment}) {
   const hasActiveScheduledClass = allowedClasses && allowedClasses.length > 0;
   const isSuperAdmin = currentUser?.role === 'superadmin';
   const isAnyAdmin = currentUser?.role === 'superadmin' || currentUser?.role === 'admin';
+  const boardTeacher=schoolMode&&deployment.deviceRole==='board'&&currentUser?.role==='teacher';
+  const classroom=isAnyAdmin||boardTeacher;
+  useEffect(()=>{
+    if(!currentUser||currentUser.must_change_password||!deployment?.deviceRole||!classroom)return;
+    const beat=()=>apiFetch('/api/school-lan/presence',{method:'POST'}).catch(()=>{});
+    beat();const timer=setInterval(beat,5000);return()=>clearInterval(timer);
+  },[apiFetch,currentUser,deployment,classroom]);
   const navigateTab = tab => {
     if (tab === activeTab) return;
     if (hasDailyDraft && !window.confirm('Kaydedilmemiş yoklama değişiklikleri silinecek. Sayfadan ayrılmak istiyor musunuz?')) return;
@@ -708,6 +717,7 @@ export default function App({deployment}) {
   if (currentUser?.must_change_password) return <Account request={apiFetch} user={currentUser} forced onChanged={refreshSession} onLogout={handleLogout}/>;
   if (currentUser && ['parent','student'].includes(currentUser.role)) return <FamilyPortal user={currentUser} request={apiFetch} onLogout={handleLogout}/>;
   if (!currentUser && guideBeforeLogin) return <main className="min-h-screen bg-slate-100 dark:bg-slate-950 p-4"><div className="max-w-4xl mx-auto"><button className="action mb-4" onClick={() => setGuideBeforeLogin(false)}>Girişe dön</button><Guide/></div></main>;
+  if(!currentUser&&adding)return <SchoolSetup status={deployment} onActivated={()=>{setAdding(false);setLoginError('');}} onCancel={()=>setAdding(false)}/>;
   // LOGIN SCREEN (If not authenticated)
   if (!currentUser) {
     return (
@@ -732,6 +742,10 @@ export default function App({deployment}) {
             </div>
           )}
 
+          {deployment?.localSetup&&<div className="grid grid-cols-2 gap-2 mb-4 text-sm">
+            <button type="button" className="rounded-xl bg-blue-50 text-blue-900 font-semibold p-2" onClick={()=>document.getElementById('login-user')?.focus()}>Mevcut kullanıcıyla devam et</button>
+            <button type="button" className="rounded-xl border border-blue-500 font-semibold p-2" onClick={()=>{setLoginForm({usernameOrEmail:'',password:''});setAdding(true);}}>Yeni kullanıcı oluştur</button>
+          </div>}
           <p className="text-sm text-slate-500 mb-4">Bu bilgisayarda oluşturduğunuz kullanıcı adı ve şifreyle giriş yapın.</p>
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
@@ -907,7 +921,7 @@ export default function App({deployment}) {
 
       </header>
 
-      {schoolMode&&<div className="bg-slate-100 dark:bg-slate-800 px-4 py-2 text-sm text-center">{deployment.school.name} · Bu bilgisayarda çevrimdışı kullanım · E-posta ve push pasif</div>}
+      {schoolMode&&<div className="bg-slate-100 dark:bg-slate-800 px-4 py-2 text-sm text-center">{deployment.school.name} · {({board:'Sınıf tahtası',host:'Ana idare',viewer:'Ek idare'})[deployment.deviceRole]||'Yerel kullanım'} · E-posta ve push pasif</div>}
       {/* STATUS TOAST NOTIFICATION */}
       {statusMessage && (
         <div className="max-w-4xl mx-auto mt-3 px-4 w-full">
@@ -989,7 +1003,7 @@ export default function App({deployment}) {
             </button>
           )}
 
-          {isAnyAdmin && (
+          {classroom && (
           <button
             onClick={() => navigateTab('eokul')}
             className={`px-3.5 py-2 rounded-xl flex items-center space-x-2 whitespace-nowrap transition ${
@@ -1071,19 +1085,19 @@ export default function App({deployment}) {
         </div>
       </nav>
 
-      <div className="max-w-7xl mx-auto w-full px-4 pt-3 flex flex-wrap gap-4"><button className="underline text-sm" onClick={()=>navigateTab('notifications')}>Bildirimler</button><button onClick={() => navigateTab('account')} className="underline text-sm">Hesabım</button>{isAnyAdmin && <button onClick={() => navigateTab('management')} className="underline text-sm">Okul / sınıf kurulumu</button>}{isAnyAdmin && schoolMode && <button onClick={() => navigateTab('users')} className="underline text-sm">Ek kullanıcılar (isteğe bağlı)</button>}<button onClick={() => navigateTab('guide')} className="underline text-sm">Kullanım kılavuzu</button></div>
+      <div className="max-w-7xl mx-auto w-full px-4 pt-3 flex flex-wrap gap-4"><button className="underline text-sm" onClick={()=>navigateTab('notifications')}>Bildirimler</button><button onClick={() => navigateTab('account')} className="underline text-sm">Hesabım</button>{classroom && <button onClick={() => navigateTab('management')} className="underline text-sm">Okul / sınıf kurulumu</button>}{isAnyAdmin && schoolMode && <button onClick={() => navigateTab('users')} className="underline text-sm">Ek kullanıcılar (isteğe bağlı)</button>}<button onClick={() => navigateTab('guide')} className="underline text-sm">Kullanım kılavuzu</button></div>
       {/* 5. TAB CONTENTS */}
       <main className="max-w-7xl mx-auto px-4 py-6 w-full flex-1">
 
         {activeTab === 'notifications' && <Notifications request={apiFetch} user={currentUser}/>}
-        {activeTab === 'management' && isAnyAdmin && <Management request={apiFetch} user={currentUser} onRefresh={fetchContext} schoolMode={schoolMode}/>}
+        {activeTab === 'management' && classroom && <Management request={apiFetch} user={currentUser} onRefresh={fetchContext} schoolMode={schoolMode}/>}
         {activeTab === 'account' && <Account request={apiFetch} user={currentUser} onChanged={refreshSession}/>}
         {activeTab === 'guide' && <Guide/>}
-        {!allClasses.length && activeTab !== 'guide' && <p className="panel mb-4">{schoolMode && isAnyAdmin ? 'Henüz sınıf yok. Okul / sınıf kurulumu bölümünden sınıfları ve öğrencileri ekleyin. Ek kullanıcı veya ders programı zorunlu değildir.' : 'Henüz erişebildiğiniz sınıf yok. Okul / sınıf kurulumu bölümünden sınıf ve ders programı tanımlayın.'}</p>}
+        {!allClasses.length && !['host','viewer'].includes(deployment?.deviceRole) && activeTab !== 'guide' && <p className="panel mb-4">{schoolMode && classroom ? 'Henüz sınıf yok. Okul / sınıf kurulumu bölümünden sınıfları ve öğrencileri ekleyin. Ek kullanıcı veya ders programı zorunlu değildir.' : 'Henüz erişebildiğiniz sınıf yok. Okul / sınıf kurulumu bölümünden sınıf ve ders programı tanımlayın.'}</p>}
         {/* TAB 1: ATTENDANCE */}
-        {activeTab === 'attendance' && schoolMode && ['teacher','admin','superadmin'].includes(currentUser.role) && <SchoolLan request={apiFetch} isAdmin={isAnyAdmin} today={turkeyTime.date} download={downloadFile}/>}
-        {activeTab === 'attendance' && schoolMode && isAnyAdmin && <DailyAttendance request={apiFetch} classes={allClasses} periods={periods} classId={selectedClassId} onClassChange={setSelectedClassId} date={attendanceDate} onDateChange={setAttendanceDate} today={turkeyTime.date} downloadFile={downloadFile} onDirtyChange={setHasDailyDraft}/>}
-        {activeTab === 'attendance' && !(schoolMode && isAnyAdmin) && (
+        {activeTab === 'attendance' && schoolMode && (classroom||!deployment.deviceRole&&currentUser.role==='teacher') && <SchoolLan localSetup={deployment.localSetup} dirty={hasDailyDraft} request={apiFetch} isAdmin={isAnyAdmin} today={turkeyTime.date} download={downloadFile}/>}
+        {activeTab === 'attendance' && schoolMode && classroom && (allClasses.length>0||!deployment.deviceRole) && <DailyAttendance request={apiFetch} classes={allClasses} periods={periods} classId={selectedClassId} onClassChange={setSelectedClassId} date={attendanceDate} onDateChange={setAttendanceDate} today={turkeyTime.date} downloadFile={downloadFile} onDirtyChange={setHasDailyDraft}/>}
+        {activeTab === 'attendance' && !(schoolMode && classroom) && (
           <div className="space-y-6">
             
             {/* Teacher Schedule Lock Alert */}
@@ -1675,7 +1689,7 @@ export default function App({deployment}) {
           </div>
         )}
 
-        {activeTab === 'eokul' && isAnyAdmin && <section className="panel space-y-4"><h2 className="text-xl font-bold">Liste / ders programı içe aktar</h2><label className="grid gap-2">Dosya türü<select value={importKind} onChange={e=>setImportKind(e.target.value)}><option value="students">Öğrenci listesi</option><option value="schedule">Haftalık ders programı</option></select></label><p>e-Okul’dan dışa aktardığınız listeyi şablon başlıklarına göre düzenleyip XLSX veya UTF-8 CSV olarak yükleyin. Dosya en fazla 5 MB / 2000 öğrenci olabilir. Aynı okul numarası varsa bilgiler güncellenir. Şablondaki örnek satırı silin.</p><label className="grid gap-2">Hedef sınıf<select value={selectedClassId} onChange={e=>setSelectedClassId(e.target.value)}>{allClasses.map(c=><option key={c.id} value={c.id}>{c.school_name ? `${c.school_name} · ` : ''}{c.name} ({c.academic_year})</option>)}</select></label><button className="action" onClick={()=>downloadFile(`/api/e-okul/download-template?kind=${importKind}`,'dersteyim-sablon.xlsx')}>Excel şablonunu indir</button><label className="grid gap-2">Dosya seç ve içe aktar<input type="file" accept=".xlsx,.csv" disabled={!selectedClassId} onChange={handleImport}/></label><p className="text-sm">Resmî e-Okul sistemine doğrudan bağlantı kurulmaz.</p></section>}
+        {activeTab === 'eokul' && classroom && <section className="panel space-y-4"><h2 className="text-xl font-bold">Liste / ders programı içe aktar</h2><label className="grid gap-2">Dosya türü<select value={importKind} onChange={e=>setImportKind(e.target.value)}><option value="students">Öğrenci listesi</option>{isAnyAdmin&&<option value="schedule">Haftalık ders programı</option>}</select></label><p>e-Okul’dan dışa aktardığınız listeyi şablon başlıklarına göre düzenleyip XLSX veya UTF-8 CSV olarak yükleyin. Dosya en fazla 5 MB / 2000 öğrenci olabilir. Aynı okul numarası varsa bilgiler güncellenir. Şablondaki örnek satırı silin.</p><label className="grid gap-2">Hedef sınıf<select value={selectedClassId} onChange={e=>setSelectedClassId(e.target.value)}>{allClasses.map(c=><option key={c.id} value={c.id}>{c.school_name ? `${c.school_name} · ` : ''}{c.name} ({c.academic_year})</option>)}</select></label><button className="action" onClick={()=>downloadFile(`/api/e-okul/download-template?kind=${importKind}`,'dersteyim-sablon.xlsx')}>Excel şablonunu indir</button><label className="grid gap-2">Dosya seç ve içe aktar<input type="file" accept=".xlsx,.csv" disabled={!selectedClassId} onChange={handleImport}/></label><p className="text-sm">Resmî e-Okul sistemine doğrudan bağlantı kurulmaz.</p></section>}
 
         {/* TAB: HOMEWORK */}
         {activeTab === 'homework' && (

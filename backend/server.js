@@ -23,10 +23,12 @@ app.use((req,res,next)=>{
 });
 app.use(express.json({limit:'1mb'}));
 app.get('/api/setup/status',(_req,res)=>res.json(installation.state()));
-app.post('/api/setup/local',(req,res)=>{installation.requireLocal(req);res.status(201).json(installation.createLocalAccount(req.body?.username,req.body?.password));});
+app.post('/api/setup/local',(req,res)=>{installation.requireLocal(req);const result=installation.createLocalAccount(req.body?.username,req.body?.password,req.body?.deviceRole);
+  app.locals.startAutomatic?.();
+  res.status(201).json(result);});
 app.post('/api/setup/open-credentials',async(req,res)=>{installation.requireLocal(req);await require('./localFiles').openCredentialsFolder();res.json({success:true,message:'Giriş bilgileri klasörü açıldı.'});});
-app.get('/api/health',(_req,res)=>{const health=checkIntegrity();res.status(health.healthy?200:503).json({status:health.healthy?'UP':'DEGRADED',application:'dersteyim',instanceId:serverInstanceId,version:'1.3.3',coldStartMs:global.coldStartDuration||0,memory:{heapUsedMB:Math.round(process.memoryUsage().heapUsed/1048576)},timezone:config.TIMEZONE,turkeyTime:config.formatTurkeyDateTime(),uptimeSeconds:Math.floor(process.uptime()),database:{status:health.healthy?'HEALTHY':'ERROR'}});});
-app.get('/api/system-info',(_req,res)=>res.json({name:'VarYok',version:'1.3.3',license:'MIT',institution:'Niğde İl Millî Eğitim Müdürlüğü — YEĞİTEK Birimi'}));
+app.get('/api/health',(_req,res)=>{const health=checkIntegrity();res.status(health.healthy?200:503).json({status:health.healthy?'UP':'DEGRADED',application:'dersteyim',instanceId:serverInstanceId,version:'1.4.0',coldStartMs:global.coldStartDuration||0,memory:{heapUsedMB:Math.round(process.memoryUsage().heapUsed/1048576)},timezone:config.TIMEZONE,turkeyTime:config.formatTurkeyDateTime(),uptimeSeconds:Math.floor(process.uptime()),database:{status:health.healthy?'HEALTHY':'ERROR'}});});
+app.get('/api/system-info',(_req,res)=>res.json({name:'VarYok',version:'1.4.0',license:'MIT',institution:'Niğde İl Millî Eğitim Müdürlüğü — YEĞİTEK Birimi'}));
 app.use('/api',(req,res,next)=>{if(config.APP_MODE==='school'){const s=installation.state();if(!s.activated)return res.status(423).json({success:false,message:s.message||'Bu okul bilgisayarı henüz yetkilendirilmedi.',code:'ACTIVATION_REQUIRED'});req.boundSchool=s.school.id;}next();});
 app.use('/api',require('./routes/api'));
 app.use('/api',(_req,res)=>res.status(404).json({success:false,message:'API yolu bulunamadı.'}));
@@ -54,6 +56,17 @@ function startServer(){
   let transport;
   if(config.APP_MODE==='school'){
     try {
+      app.locals.startAutomatic=()=>{
+        const profile=installation.state();
+        if(!profile.localSetup||!profile.deviceRole||transport)return;
+        schoolLan.prepare(db);
+        app.locals.schoolLan={automatic:true,mode:profile.deviceRole==='board'?'board':'receiver',role:profile.deviceRole};
+        try {
+          const testPort=Number(process.env.VARYOK_LOOPBACK_TEST);
+          transport=require('./autoLan').start(db,profile.deviceRole,testPort?{loopback:true,port:testPort,interval:200}:{});
+          app.locals.schoolLan=transport;
+        } catch {app.locals.schoolLanError=true;}
+      };
       const lan=schoolLan.readSettings(config.DATA_DIR);
       if(lan){
         if(!installation.state().activated)throw new Error('Önce yerel okul kurulumu yapılmalı.');
@@ -66,10 +79,10 @@ function startServer(){
           receiver.listen(lan.port,lan.host);
           transport={stop:()=>new Promise(resolve=>receiver.close(()=>resolve()))};
         }
-      }
+      } else app.locals.startAutomatic();
     } catch { app.locals.schoolLanError=true; console.error('Okul ağı ayarları geçersiz; yerel çalışma açık kaldı.'); }
   }
-  const server=app.listen(config.PORT,config.HOST,(error)=>{if(error)return;global.coldStartDuration=Date.now()-bootTime;controlToken=require('node:crypto').randomBytes(32).toString('hex');fs.writeFileSync(path.join(config.DATA_DIR,'server-control.json'),JSON.stringify({pid:process.pid,port:config.PORT,token:controlToken,instanceId:serverInstanceId}),{mode:0o600});console.log(`VarYok 1.3.3 hazır: http://${config.HOST}:${config.PORT} (${Date.now()-start} ms)`);console.log(mailStatus().message);startNotificationWorker();});
+  const server=app.listen(config.PORT,config.HOST,(error)=>{if(error)return;global.coldStartDuration=Date.now()-bootTime;controlToken=require('node:crypto').randomBytes(32).toString('hex');fs.writeFileSync(path.join(config.DATA_DIR,'server-control.json'),JSON.stringify({pid:process.pid,port:config.PORT,token:controlToken,instanceId:serverInstanceId}),{mode:0o600});console.log(`VarYok 1.4.0 hazır: http://${config.HOST}:${config.PORT} (${Date.now()-start} ms)`);console.log(mailStatus().message);startNotificationWorker();});
   server.on('error',err=>{console.error(err.code==='EADDRINUSE'?`Port ${config.PORT} kullanımda. Diğer uygulamayı kapatın veya .env içindeki PORT değerini değiştirin.`:`Sunucu açılamadı: ${err.message}`);Promise.resolve(transport?.stop()).finally(()=>{closeDatabase();process.exitCode=1;});});
   let closing=false;
   const shutdown=async()=>{if(closing)return;closing=true;setTimeout(()=>process.exit(1),30000).unref();const httpDone=new Promise(resolve=>server.close(resolve));await Promise.all([httpDone,stopNotificationWorker(),transport?.stop()]);try{fs.unlinkSync(path.join(config.DATA_DIR,'server-control.json'));}catch{}closeDatabase();process.exit(0);};

@@ -121,3 +121,92 @@ test('two boards retain offline lessons and independently transfer to authentica
     fs.rmSync(dir,{recursive:true,force:true});
   }
 });
+test('auto discovery, mutual approval, queue, teacher accounts, daily snapshots and two extra offices', {timeout:90000},async()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'varyok-auto-'));
+  const made=['tahta','idare','yardimci1','yardimci2','fazla','tahta2'].map(n=>{
+    const home=path.join(dir,n);return {home,data:path.join(home,'data'),name:n};
+  });
+  const [a,h,v,w,extra,b]=made;
+  const p=await port();
+  async function boot(x,deviceRole){
+    x.app=await startBackend({nodeBinary:process.execPath,root,dataDir:x.data,extraEnv:{
+      VARYOK_LOOPBACK_TEST:String(p),DERSTEYIM_DOCUMENTS_DIR:path.join(x.home,'Documents'),DERSTEYIM_DESKTOP_DIR:path.join(x.home,'Desktop')
+    }});
+    if(deviceRole)assert.equal((await request(x,'/api/setup/local',{username:x.name,password:pass,deviceRole:deviceRole==='old'?undefined:deviceRole},null)).status,201);
+    const r=await request(x,'/api/auth/login',{usernameOrEmail:x.name,password:pass},null);
+    const data=await r.json();assert.equal(r.status,200,JSON.stringify(data));x.token=data.token;
+    return data.user;
+  }
+  const api=(x,part,body)=>request(x,'/api/school-lan/'+part,body);
+  const json=async(x,part='status')=>{const r=await api(x,part),d=await r.json();assert.equal(r.status,200,JSON.stringify(d));return d;};
+  async function until(fn){
+    for(let i=0;i<95;i++){const result=await fn();if(result)return result;await wait(120);}
+    assert.fail('Beklenen ağ durumu oluşmadı.');
+  }
+  async function pair(x,deny=false){
+    const target=await until(async()=> (await json(x)).candidates[0]);
+    const other=await until(async()=> (await json(h)).candidates.find(d=>d.code===target.code));
+    assert.equal((await api(x,'approve',{...target,code:'invalid'})).status,409);
+    assert.equal((await api(x,'approve',target)).status,200);
+    assert.equal((await api(h,'approve',other)).status,deny?409:200);
+    if(!deny)await api(x,'presence',{});
+    return other;
+  }
+  const day=x=>json(x,'day?date='+date);
+  try{
+    assert.equal((await boot(a,'board')).role,'teacher');
+    const c=await createClass(a,'A','123');
+    assert.equal((await api(a,'day?date='+date)).status,403);
+    const first=await request(a,'/api/attendance/save-batch',{date,classId:c.classId,periods:[1,2].map(period=>({period,records:{[c.student]:'GELMEDI'}}))});
+    assert.equal(first.status,200);
+    const version=(await first.json()).periods[1].saved_timestamp;
+    assert.equal((await json(a)).pending,2);
+    const add={owner:a.name,ownerPassword:pass,role:'teacher',username:'ikinci',password:pass};
+    assert.equal((await request(a,'/api/auth/add-local',{...add,role:'admin'},null)).status,403);
+    assert.equal((await request(a,'/api/auth/add-local',{...add,ownerPassword:'bad'},null)).status,403);
+    const created=await request(a,'/api/auth/add-local',add,null);
+    assert.equal(created.status,201);
+    const {recovery}=await created.json();
+    const reset={username:add.username,code:recovery,password:pass+'yeni'};
+    assert.equal((await request(a,'/api/auth/recover',reset,null)).status,200);
+    assert.equal((await request(a,'/api/auth/recover',reset,null)).status,403);
+    assert.equal((await request(a,'/api/auth/login',{usernameOrEmail:'ikinci',password:pass},null)).status,401);
+    assert.equal(fs.existsSync(path.join(a.home,'Documents','VarYok')),false);
+    assert.equal((await request(a,'/api/auth/login',{usernameOrEmail:'ikinci',password:reset.password},null)).status,200);
+    await a.app.stop();await boot(a);
+    await boot(h,'old');
+    assert.equal((await api(h,'profile',{deviceRole:'host'})).status,200);
+    assert.equal((await json(a)).pending,2);
+    assert.deepEqual((await day(h)).rows,[]);
+    const board=await pair(a);
+    await until(async()=> (await json(a)).pending===0);
+    assert.deepEqual((await day(h)).rows[0].periods.slice(0,3),['Gelmedi','Gelmedi','Kayıt yok']);
+    await until(async()=> (await json(h)).devices[0].username===a.name);
+    await h.app.stop();
+    await save(a,c,2,'GEC',version);await save(a,c,4,'GELDI');
+    await boot(h);await until(async()=> (await json(a)).pending===0);
+    await boot(b,'board');await pair(b);const second=await createClass(b,'B','222');
+    await save(b,second,3,'IZINLI');
+    await until(async()=> (await day(h)).rows.length===2);
+    const conflict=await createClass(b,'A','223');
+    await save(b,conflict,5,'GELDI');
+    await until(async()=> (await json(b)).errors===1);
+    await boot(v,'viewer');await pair(v);
+    await boot(w,'viewer');await pair(w);
+    await boot(extra,'viewer');await pair(extra,true);
+    assert.equal((await api(extra,'day?date='+date)).status,503);
+    const rows=(await day(h)).rows;
+    assert.equal(rows.length,2);
+    assert.deepEqual(rows[0].periods.slice(0,5),['Gelmedi','Geç','Kayıt yok','Geldi','Kayıt yok']);
+    assert.deepEqual((await day(v)).rows,rows);
+    assert.deepEqual((await day(w)).rows,rows);
+    const report=await api(v,'export?date='+date);
+    const book=new ExcelJS.Workbook();await book.xlsx.load(Buffer.from(await report.arrayBuffer()));
+    assert.equal(book.worksheets[0].rowCount,3);
+    assert.deepEqual((await day(h)).rows,rows);
+    assert.equal((await api(h,'remove',board)).status,200);
+    await save(a,c,6,'GELDI');await wait(500);assert.equal((await json(a)).pending,1);
+  }finally{
+    await Promise.all(made.map(x=>x.app?.stop()));fs.rmSync(dir,{recursive:true,force:true});
+  }
+});

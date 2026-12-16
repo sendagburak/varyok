@@ -66,7 +66,7 @@ function payload(input){
 function enqueue(db,settings,c,date,period,pupils,records){
   if(settings?.mode!=='board')return;
   const key=c.academic_year+':'+c.name;
-  if(!settings.classes.has(key))return;
+  if(!settings.automatic&&!settings.classes.has(key))return;
   const old=db.prepare('SELECT revision FROM lan_outbox WHERE class_key=? AND day=? AND period=?').get(key,date,period);
   const revision=(old?.revision??0)+1;
   let data, error='';
@@ -125,8 +125,8 @@ function startSender(db,settings){
   const timer=setInterval(tick,15000);timer.unref();tick();
   return {tick,stop:async()=>{stopped=true;clearInterval(timer);await pending;}};
 }
-function receiver(db,settings){
-  const accept=db.transaction((event,id)=>{
+function createAcceptor(db){
+  return db.transaction((event,id)=>{
     const {classKey:k,date,period,revision}=event;
     const text=JSON.stringify(event), digest=sha(text);
     const old=db.prepare('SELECT device,revision,digest FROM lan_inbox WHERE class_key=? AND day=? AND period=?').get(k,date,period);
@@ -136,6 +136,9 @@ function receiver(db,settings){
         .run(k,date,period,revision,id,encrypt(text),digest);
     return true;
   });
+}
+function receiver(db,settings){
+  const accept=createAcceptor(db);
   const server=https.createServer({key:settings.key,cert:settings.cert,minVersion:'TLSv1.2',headersTimeout:4000,requestTimeout:7000},(req,res)=>{
     const end=(status,body={ok:false})=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store','Connection':'close'});res.end(JSON.stringify(body));};
     req.setTimeout(3500,()=>req.destroy());
@@ -170,11 +173,11 @@ function listDay(db,date){
   }
   return [...grouped].flatMap(([className,pupils])=>[...pupils].map(([number,periods])=>({className,number,periods})));
 }
-function report(db,date){
+function report(db,date,rows=listDay(db,date)){
   const book=new ExcelJS.Workbook(), sheet=book.addWorksheet('Okul ağı yoklaması');
   sheet.columns=[{header:'Sınıf',width:15},{header:'Öğrenci No',width:16},...Array.from({length:8},(_,i)=>({header:`${i+1}. Ders`,width:13}))];
   sheet.views=[{state:'frozen',xSplit:2,ySplit:1}];sheet.autoFilter='A1:J1';sheet.getRow(1).font={bold:true};
-  for(const row of listDay(db,date))sheet.addRow([row.className,row.number,...row.periods]);
+  for(const row of rows)sheet.addRow([row.className,row.number,...row.periods]);
   return book;
 }
-module.exports={readSettings,prepare,enqueue,startSender,receiver,listDay,report};
+module.exports={privateIP,createAcceptor,payload,validDate,readSettings,prepare,enqueue,startSender,receiver,listDay,report};
